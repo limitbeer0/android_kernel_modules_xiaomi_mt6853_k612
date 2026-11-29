@@ -409,7 +409,7 @@ static void mt6853_rpmb_add(void *data, async_cookie_t cookie)
 	}
 	dev_info(dev, "mt6853-rpmb: scsi rpmb device not found\n");
 	shost_for_each_device(sdev, hba->host)
-		dev_info(dev, "mt6853-rpmb: scsi lun=0x%x\n", sdev->lun);
+		dev_info(dev, "mt6853-rpmb: scsi lun=0x%llx\n", sdev->lun);
 	return;
 
 found:

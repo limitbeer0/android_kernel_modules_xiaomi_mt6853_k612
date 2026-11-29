@@ -1160,8 +1160,7 @@ EXPORT_SYMBOL_GPL(isee_client_invoke_func);
  * The 4.14 vendor kernel exposes the isee_tee device as 0666 so the
  * unprivileged Keymaster HAL (uid system) can open it.  Keep that ABI.
  */
-static char *teei_tee_devnode(const struct device *dev, umode_t *mode,
-			      kuid_t *uid, kgid_t *gid)
+static char *teei_tee_devnode(const struct device *dev, umode_t *mode)
 {
 	if (mode)
 		*mode = 0666;

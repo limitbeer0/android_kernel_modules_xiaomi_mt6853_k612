@@ -837,4 +837,4 @@ static void __exit cannon_ion_exit(void)
 module_exit(cannon_ion_exit);
 MODULE_DESCRIPTION("Cannon legacy ION handle compatibility over DMA heaps");
 MODULE_LICENSE("GPL");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_INFO(import_ns, "DMA_BUF");
