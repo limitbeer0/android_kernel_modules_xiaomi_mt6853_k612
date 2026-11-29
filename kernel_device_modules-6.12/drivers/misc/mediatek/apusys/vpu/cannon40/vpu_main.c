@@ -570,6 +570,8 @@ error:
 static int vpu_exit_dev_mem(struct platform_device *pdev,
 	struct vpu_device *vd)
 {
+	/* kbuf (kernel-lib) now lives until driver exit, not power-down. */
+	vpu_kbuf_free(vd);
 	vpu_iova_free(&pdev->dev, &vd->iova_reset);
 	vpu_iova_free(&pdev->dev, &vd->iova_main);
 	vpu_iova_free(&pdev->dev, &vd->iova_work);

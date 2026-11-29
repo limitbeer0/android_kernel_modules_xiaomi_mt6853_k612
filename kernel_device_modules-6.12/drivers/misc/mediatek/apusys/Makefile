@@ -492,3 +492,4 @@ cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/v_1_0/reviser_hw_v1_0.o
 cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/v_1_0/reviser_reg_v1_0.o
 cannon_apusys_mdw-y += $(UTIL_DIR)/apusys_trace.o
 cannon_apusys_mdw-y += $(CANNON_VPU40_OBJS)
+cannon_apusys_mdw-y += cannon-bank-diag.o

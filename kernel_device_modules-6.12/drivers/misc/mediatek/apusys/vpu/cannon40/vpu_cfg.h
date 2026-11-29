@@ -28,13 +28,12 @@ bool vpu_is_disabled(struct vpu_device *vd);
 /* 20180703, 00:00: vpu log mechanism */
 #define HOST_VERSION	(0x18070300)
 
-/* iommu */
-#if (defined(CONFIG_MTK_IOMMU_PGTABLE_EXT) && \
-	(CONFIG_MTK_IOMMU_PGTABLE_EXT > 32))
+/*
+ * MT6853 VPU firmware uses boundary 3, matching cannon-apu.dtsi and
+ * the legacy command buffer mappings. The old 4.14 PGTABLE_EXT Kconfig
+ * symbol does not exist in 6.12; do not silently select boundary 0.
+ */
 #define VPU_IOVA_BANK (0x300000000ULL)
-#else
-#define VPU_IOVA_BANK (0x0ULL)
-#endif
 
 #define VPU_IOVA_START (0x7DA00000)
 #define VPU_IOVA_END   (0x82600000)

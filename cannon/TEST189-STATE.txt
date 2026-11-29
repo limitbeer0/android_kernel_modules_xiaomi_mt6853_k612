@@ -1,0 +1,40 @@
+ZCode session sess_26de4128-96cf-4458-9696-d57b7593d503 resumed 2026-11-29.
+test188 flashed and user confirmed MIUI boot; root ADB verified.
+IOMMU TTBR before VPU boot: expected=before=after=0x42c80000.
+VPU boot timeout remains, interrupts vpu0/vpu1 remain zero.
+This rules out a missing TTBR at the measured pre-boot point.
+test188 camera capture: test188-camera/dmesg-live.txt and logcat-live.txt.
+Found configuration regression:
+4.14 cannon_defconfig sets CONFIG_MTK_IOMMU_PGTABLE_EXT=34.
+6.12 has no such symbol. cannon40/vpu_cfg.h consequently selected VPU_IOVA_BANK=0.
+Legacy command DMA mappings explicitly require upper32=3.
+test188 fixed firmware/kernel maps report low 32-bit addresses.
+test189 sets VPU_IOVA_BANK=0x300000000ULL in Cannon-only VPU port.
+test189 built, 15 boot tests passed, 116 modules, stock DTBO merge passed.
+test189 flashed successfully via Windows fastboot, boot partition only. Awaiting USB re-enumeration for VPU camera verification.
+No DTBO/LK/preloader changes.
+
+test189 verified running MIUI through root ADB, sys.boot_completed=1.
+Camera captured in test189-camera-ready/ (25 seconds after successful launch).
+Firmware kernel library now maps at 0x37de00000 (fixed), confirming boundary change.
+IOMMU TTBR still expected=before=after=0x42c80000.
+APU IOMMU hardware reports fault type=0x5, read IOVA=0x7da00000, then 0x60000000.
+VPU0/1 IRQ counts remain zero; legacy command ret=-110 and boot-up timeout persist.
+Boundary correction is real but does NOT fix camera by itself.
+Next: inspect APU hardware high address/boundary selection and hardware page-table
+walk configuration against 4.14; log raw INT_ID/VA/PA and CTRL/MISC while powered.
+Do not assume displayed larb=0/port=0 are meaningful: modern larbid_remap on APU
+currently empty, diagnostic raw stream id needed.
+Device last seen normal MIUI 6.12 test189, root ADB transport_id 90.
+All capture background dmesg/logcat jobs in test189-camera-ready were stopped.
+
+Reproduce with Clang 13:
+  bash build-cannon.sh modules
+  NATIVE_EXPDB=1 WATCHDOG_BUDGET=1800 ADB_ROOT=1 WATCHDOG_TEST=android \
+    STOCK_DTBO=/path/to/stock_dtbo.img \
+    bash cannon/package.sh /path/to/stock_boot.img /path/to/test189.img
+Core kernel commit used: 0b7c8954d (xaga-6.12).
+Packaged test189 boot SHA-256:
+  a5c62d08b0b21f6ead50350485760eaff942f22aa023073e67f4d38ad4efcc77
+Build products and old Makefile/symvers scratch files are intentionally local.
+This is an experimental checkpoint, not a VPU/camera success claim.
