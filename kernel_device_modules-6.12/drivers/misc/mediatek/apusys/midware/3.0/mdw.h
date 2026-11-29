@@ -297,6 +297,7 @@ struct mdw_fpriv {
 	DECLARE_HASHTABLE(u_map_hash, 4); //hash(dbuf, mdw_mem_map)
 	struct mutex mtx;
 	struct mdw_mem_pool cmd_buf_pool;
+	bool cmd_pool_ready;  /* Cannon: guard destroy for failed pool create */
 	struct idr cmds;
 	atomic_t exec_seqno;
 

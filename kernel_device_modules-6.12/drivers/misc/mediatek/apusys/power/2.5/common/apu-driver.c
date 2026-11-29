@@ -20,6 +20,8 @@
 #include "apu_plat.h"
 #include "apu_dbg.h"
 
+static bool cannon_apu_stopping;
+
 int apu_device_power_suspend(enum DVFS_USER user, int is_suspend)
 {
 	int ret = 0;
@@ -127,6 +129,8 @@ EXPORT_SYMBOL(apu_device_set_opp);
 
 uint64_t apu_get_power_info(int force)
 {
+	if (READ_ONCE(cannon_apu_stopping))
+		return 0;
 	if (!force)
 		queue_delayed_work(pm_wq, &pw_info_work, msecs_to_jiffies(1));
 	else
@@ -352,6 +356,9 @@ void apu_power_exit(void)
 {
 	int ret;
 
+	WRITE_ONCE(cannon_apu_stopping, true);
+	cancel_delayed_work_sync(&pw_info_work);
+
 	while (apu_registered_drivers)
 		platform_driver_unregister(apu_drivers[--apu_registered_drivers]);
 	while (apu_registered_governors) {
@@ -366,6 +373,8 @@ void apu_power_exit(void)
 int apu_power_init(void)
 {
 	int ret;
+
+	WRITE_ONCE(cannon_apu_stopping, false);
 
 	while (apu_registered_governors < ARRAY_SIZE(apu_governors)) {
 		ret = devfreq_add_governor(apu_governors[apu_registered_governors]);

@@ -5117,14 +5117,13 @@ static int pwrap_probe(struct platform_device *pdev)
 	const struct of_device_id *of_slave_id = NULL;
 	struct resource *res;
 
-	if (!of_id) {
+	if (!of_id || !np) {
 		dev_notice(&pdev->dev,"Error: No device match found\n");
 		return -ENODEV;
 	}
 
-	if (pdev->dev.of_node->child)
-		of_slave_id = of_match_node(of_slave_match_tbl,
-					    pdev->dev.of_node->child);
+	if (np->child)
+		of_slave_id = of_match_node(of_slave_match_tbl, np->child);
 	if (!of_slave_id) {
 		dev_notice(&pdev->dev,"slave pmic should be defined in dts\n");
 		return -EINVAL;

@@ -80,7 +80,7 @@ def guard_test_fstab(data):
 def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_android=False,
          crypto_probe=None, crypto_write=False, watchdog_android_long=False, native_expdb=False,
          adb_root=False, watchdog_budget=600):
-    if watchdog_budget not in (600, 1800):
+    if watchdog_budget not in (60, 600, 1800):
         raise ValueError("unsupported finite watchdog budget")
     if watchdog_budget != 600 and not native_expdb:
         raise ValueError("extended budget requires native expdb capture")
@@ -165,9 +165,11 @@ def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_andr
         entries["lib/modules/" + name] = entry(0o100644, data)
     entries["lib/modules/modules.load"] = entry(0o100644, (modules / "modules.load").read_bytes())
     firmware_dir = Path(__file__).resolve().parent / "firmware"
+    if "ccu_isp6s" in manifest["modules"] and not (firmware_dir / "lib3a.ccu").is_file():
+        raise ValueError("CCU module requires stock lib3a.ccu in the boot firmware directory")
     if firmware_dir.is_dir():
         entries["lib/firmware"] = entry(0o40755)
-        for firmware in sorted(firmware_dir.glob("aw*.bin")):
+        for firmware in sorted([*firmware_dir.glob("aw*.bin"), *firmware_dir.glob("lib3a.ccu")]):
             entries["lib/firmware/" + firmware.name] = entry(0o100644, firmware.read_bytes())
     entries["TRAILER!!!"] = entry(0)
     raw_cpio = write_cpio(entries)
@@ -248,7 +250,7 @@ def main():
     p.add_argument("--watchdog-android-long-test", action="store_true")
     p.add_argument("--native-expdb", action="store_true",
                    help="enable native 512KiB + direct 8MiB expdb capture and a bounded WDT window")
-    p.add_argument("--watchdog-budget", type=int, choices=(600, 1800), default=600,
+    p.add_argument("--watchdog-budget", type=int, choices=(60, 600, 1800), default=600,
                    help="finite native diagnostic window in seconds")
     p.add_argument("--adb-root", action="store_true", help="enable the diagnostic adbd preload/credentials bootstrap")
     p.add_argument("--crypto-probe", type=Path,

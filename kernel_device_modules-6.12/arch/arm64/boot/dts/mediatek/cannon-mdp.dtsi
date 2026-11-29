@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Native MT6853 MDP bindings, with Cannon stock component references.
 // LK clock measurement: MDP 593999787 Hz (~594MHz), IMG1/2 624MHz.
-// Only normal GCE threads 19..22 are available; thread 23 is diagnostic.
+// MDP uses threads 19..20; MSF/MSS use 21..22 and RSC uses 23.
 &{/mdp_rdma0@1f003000} {
  compatible = "mediatek,mdp_rdma0";
 };
@@ -18,9 +18,7 @@
    clocks = <0x2b 8 0x2b 24 0x3e 0x9e 0x3e 0x9f>;
    clock-names = "GCE", "GCE_TIMER", "cannon-mdp", "cannon-img";
    mboxes = <0x52 19 0 1>,
-    <0x52 20 0 1>,
-    <0x52 21 0 1>,
-    <0x52 22 0 1>;
+    <0x52 20 0 1>;
    mmsys-config = <0x53>;
    mm-mutex = <0xa3>;
    mdp-rdma0 = <0xa4>;

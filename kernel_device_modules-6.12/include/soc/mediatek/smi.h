@@ -6,6 +6,12 @@
 #ifndef MTK_IOMMU_SMI_H
 #define MTK_IOMMU_SMI_H
 
+struct mtk_smi_larb_iommu {
+	struct device *dev;
+	unsigned int   mmu;
+	unsigned char  bank[64];
+};
+
 #include <linux/bitops.h>
 #include <linux/device.h>
 #include <dt-bindings/memory/mtk-smi-user.h>
@@ -44,11 +50,6 @@ extern struct mtk_smi_lock smi_lock;
 #define TRIGGER_SMI_FORCE_ALL_ON	(0xfe)
 #define TRIGGER_SMI_FORCE_ALL_PUT	(0xfd)
 
-struct mtk_smi_larb_iommu {
-	struct device *dev;
-	unsigned int   mmu;
-	unsigned char  bank[64];
-};
 int mtk_smi_driver_register_notifier(struct notifier_block *nb);
 int mtk_smi_driver_unregister_notifier(struct notifier_block *nb);
 int mtk_smi_pd_register_notifier(struct notifier_block *nb, u32 pd_id);

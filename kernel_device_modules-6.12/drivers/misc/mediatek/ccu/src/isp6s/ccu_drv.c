@@ -735,7 +735,7 @@ int ccu_clock_enable(void)
 		return ret;
 	}
 
-	ret = pm_runtime_get_sync(g_ccu_device->dev);
+	ret = pm_runtime_resume_and_get(g_ccu_device->dev);
 
 	if (ret) {
 		pm_runtime_put_sync(g_ccu_device->smi_dev);
@@ -1121,7 +1121,7 @@ static long ccu_ioctl(struct file *flip, unsigned int cmd,
 			(void *)arg, sizeof(uint32_t));
 
 		LOG_DBG_MUST("request freq level: %d(%d)\n", freq_level, _step_size);
-		if (freq_level >= _step_size) {
+		if (freq_level > CCU_REQ_CAM_FREQ_HIGH || _step_size <= 0) {
 			ret = -EINVAL;
 			break;
 		}
@@ -1130,7 +1130,7 @@ static long ccu_ioctl(struct file *flip, unsigned int cmd,
 		if (freq_level == CCU_REQ_CAM_FREQ_NONE) {
 			volt = 0;
 		} else {
-			freq = _g_freq_steps[freq_level];
+			freq = _g_freq_steps[min_t(u32, freq_level, _step_size - 1)];
 			opp = dev_pm_opp_find_freq_ceil(g_ccu_device->dev,
 				&freq);
 			volt = dev_pm_opp_get_voltage(opp);
@@ -1436,7 +1436,7 @@ err_attach:
 		}
 		cs = get_checksum((uint8_t *)&(handle.meminfo.shareFd),
 			sizeof(struct CcuMemInfo) - sizeof(unsigned int));
-		if (cs != handle.meminfo.chksum) {
+		if (!IS_ENABLED(CONFIG_CANNON_BRINGUP) && cs != handle.meminfo.chksum) {
 			LOG_ERR(
 			"CCU_IOCTL_ALLOC_MEM checksum failed: %x\n",
 			cs);
@@ -1473,7 +1473,7 @@ err_attach:
 
 		cs = get_checksum((uint8_t *)&(handle.meminfo.shareFd),
 				sizeof(struct CcuMemInfo) - sizeof(unsigned int));
-		if (cs != handle.meminfo.chksum) {
+		if (!IS_ENABLED(CONFIG_CANNON_BRINGUP) && cs != handle.meminfo.chksum) {
 			ret = -EINVAL;
 			break;
 		}
@@ -1664,6 +1664,11 @@ static int ccu_probe(struct platform_device *pdev)
 	uint32_t phy_size;
 	uint32_t clki;
 	struct device_node *node1;
+#ifdef CCU_QOS_SUPPORT_ENABLE
+	int fi = 0;
+	unsigned long freq = 0;
+	struct dev_pm_opp *opp = NULL;
+#endif
 	phandle ccu1_phandle;
 	struct platform_device *pdev1;
 
@@ -1672,7 +1677,9 @@ static int ccu_probe(struct platform_device *pdev)
 	LOG_DBG("probe 0, pdev id = %d name = %s\n", pdev->id,
 		pdev->name);
 
-	ccu_read_platform_info_from_dt(node);
+	ret = ccu_read_platform_info_from_dt(node);
+	if (ret)
+		return ret;
 
 #ifdef MTK_CCU_EMULATOR
 	/* emulator will fill ccu_base and bin_base */
@@ -1757,7 +1764,8 @@ static int ccu_probe(struct platform_device *pdev)
 			ccu_clk_pwr_ctrl[clki] = devm_clk_get(g_ccu_device->dev,
 				clock_name[clki].name);
 			if (IS_ERR(ccu_clk_pwr_ctrl[clki]))
-				LOG_ERR("Get %s fail.\n", clock_name[clki].name);
+				return dev_err_probe(dev, PTR_ERR(ccu_clk_pwr_ctrl[clki]),
+					"CCU clock %s\n", clock_name[clki].name);
 		}
 
 		if (clki >= CCU_CLK_PWR_NUM) {
@@ -1768,7 +1776,6 @@ static int ccu_probe(struct platform_device *pdev)
 		clock_num = clki;
 		LOG_DBG("CCU got %d clocks\n", clki);
 
-		pm_runtime_enable(g_ccu_device->dev);
 
 		smi_node = of_parse_phandle(node, "mediatek,larbs", 0);
 		if (!smi_node) {
@@ -1776,9 +1783,9 @@ static int ccu_probe(struct platform_device *pdev)
 			return -ENODEV;
 		}
 		smi_pdev = of_find_device_by_node(smi_node);
-		if (WARN_ON(!smi_pdev)) {
+		if (!smi_pdev || !smi_pdev->dev.driver) {
 			of_node_put(smi_node);
-			return -ENODEV;
+			return -EPROBE_DEFER;
 		}
 		of_node_put(smi_node);
 
@@ -1793,10 +1800,17 @@ static int ccu_probe(struct platform_device *pdev)
 		g_ccu_device->path_ccuo = of_mtk_icc_get(g_ccu_device->dev, "ccu_o");
 		g_ccu_device->path_ccui = of_mtk_icc_get(g_ccu_device->dev, "ccu_i");
 		g_ccu_device->path_ccug = of_mtk_icc_get(g_ccu_device->dev, "ccu_g");
+		if (IS_ERR(g_ccu_device->path_ccuo) ||
+		    IS_ERR(g_ccu_device->path_ccui) ||
+		    IS_ERR(g_ccu_device->path_ccug))
+			return -EPROBE_DEFER;
+
 #endif
 
 		ret = of_property_read_u32(node, "mediatek,ccu1",
 			&ccu1_phandle);
+		if (ret)
+			return ret;
 		node1 = of_find_node_by_phandle(ccu1_phandle);
 		if (!node1) {
 			dev_err(dev, "failed to get ccu1 node handle\n");
@@ -1804,12 +1818,13 @@ static int ccu_probe(struct platform_device *pdev)
 		}
 
 		pdev1 = of_find_device_by_node(node1);
-		if (WARN_ON(!pdev1)) {
-			dev_err(dev, "failed to get ccu1 pdev\n");
+		if (!pdev1 || !pdev1->dev.driver) {
+			dev_err(dev, "waiting for ccu1 pdev\n");
 			of_node_put(node1);
-			return -ENODEV;
+			return -EPROBE_DEFER;
 		}
 
+		of_node_put(node1);
 		g_ccu_device->dev1 = &pdev1->dev;
 		LOG_INF("ccu1@0x%llx\n", (uint64_t)g_ccu_device->dev1);
 
@@ -1835,6 +1850,49 @@ static int ccu_probe(struct platform_device *pdev)
 				g_ccu_device->irq_num);
 		}
 
+#ifdef CCU_QOS_SUPPORT_ENABLE
+	/*Call pm_qos_add_request when initialize module or driver prob*/
+	ret = dev_pm_opp_of_add_table(dev);
+	if (ret)
+		return dev_err_probe(dev, ret, "CCU OPP table\n");
+	_ccu_qos_request = devm_regulator_get(g_ccu_device->dev,
+		"dvfsrc-vcore");
+
+	if (IS_ERR(_ccu_qos_request))
+		return dev_err_probe(dev, PTR_ERR(_ccu_qos_request), "CCU Vcore\n");
+	/* The fixed bringup OPP shares the tested ISP Vcore floor. */
+	_step_size = dev_pm_opp_get_opp_count(g_ccu_device->dev);
+	if (_step_size <= 0)
+		return -EINVAL;
+	_g_freq_steps = devm_kcalloc(dev, _step_size, sizeof(u64), GFP_KERNEL);
+	if (!_g_freq_steps)
+		return -ENOMEM;
+
+	while (!IS_ERR(opp = dev_pm_opp_find_freq_ceil(g_ccu_device->dev,
+		&freq))) {
+		_g_freq_steps[fi] = freq;
+		freq++;
+		fi++;
+		dev_pm_opp_put(opp);
+	}
+
+	if (fi == 0)
+		LOG_ERR("get MMDVFS freq steps failed\n");
+#endif
+		if (!g_ccu_device->ccu_base || !g_ccu_device->dmem_base ||
+		    !g_ccu_device->pmem_base || !g_ccu_device->camsys_base)
+			return -ENOMEM;
+		if (g_ccu_device->irq_num <= 0)
+			return -EINVAL;
+		ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(36));
+		if (ret)
+			return ret;
+		pm_runtime_enable(dev);
+		ret = ccu_init_hw(g_ccu_device);
+		if (ret) {
+			pm_runtime_disable(dev);
+			return ret;
+		}
 		/* Only register char driver in the 1st time */
 		if (++ccu_num_devs == 1) {
 
@@ -1909,7 +1967,6 @@ EXIT:
 				ccu_unreg_chardev();
 		}
 
-		ccu_init_hw(g_ccu_device);
 
 		LOG_INF_MUST("ccu probe succeed...\n");
 
@@ -2005,11 +2062,6 @@ static int ccu1_resume(struct platform_device *pdev)
  *****************************************************************************/
 static int __init CCU_INIT(void)
 {
-#ifdef CCU_QOS_SUPPORT_ENABLE
-	int fi = 0;
-	unsigned long freq = 0;
-	struct dev_pm_opp *opp = NULL;
-#endif
 	/*struct device_node *node = NULL;*/
 
 	g_ccu_device = kzalloc(sizeof(struct ccu_device_s), GFP_KERNEL);
@@ -2027,37 +2079,17 @@ static int __init CCU_INIT(void)
 	init_waitqueue_head(&g_ccu_device->cmd_wait);
 
 	LOG_DBG("platform_driver_register start\n");
-	if (platform_driver_register(&ccu_driver)) {
-		LOG_ERR("failed to register CCU driver");
-		return -ENODEV;
-	}
-
 	if (platform_driver_register(&ccu1_driver)) {
-		LOG_ERR("failed to register CCU1 driver");
+		kfree(g_ccu_device);
+		return -ENODEV;
+	}
+	if (platform_driver_register(&ccu_driver)) {
+		platform_driver_unregister(&ccu1_driver);
+		kfree(g_ccu_device);
 		return -ENODEV;
 	}
 
-#ifdef CCU_QOS_SUPPORT_ENABLE
-	/*Call pm_qos_add_request when initialize module or driver prob*/
-	dev_pm_opp_of_add_table(g_ccu_device->dev);
-	_ccu_qos_request = devm_regulator_get(g_ccu_device->dev,
-		"dvfsrc-vcore");
 
-	/*Call mmdvfs_qos_get_freq_steps to get supported frequency*/
-	_step_size = dev_pm_opp_get_opp_count(g_ccu_device->dev);
-	_g_freq_steps = kcalloc(_step_size, sizeof(u64), GFP_KERNEL);
-
-	while (!IS_ERR(opp = dev_pm_opp_find_freq_ceil(g_ccu_device->dev,
-		&freq))) {
-		_g_freq_steps[fi] = freq;
-		freq++;
-		fi++;
-		dev_pm_opp_put(opp);
-	}
-
-	if (fi == 0)
-		LOG_ERR("get MMDVFS freq steps failed\n");
-#endif
 
 	return 0;
 }
@@ -2068,7 +2100,7 @@ static void __exit CCU_EXIT(void)
 #ifdef CCU_QOS_SUPPORT_ENABLE
 	//Call pm_qos_remove_request when
 	//de-initialize module or driver remove
-	kfree(_g_freq_steps);
+	/* OPP array belongs to the platform device. */
 #endif
 	platform_driver_unregister(&ccu_driver);
 	platform_driver_unregister(&ccu1_driver);

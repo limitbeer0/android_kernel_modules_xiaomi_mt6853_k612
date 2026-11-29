@@ -52,13 +52,15 @@ case "${1:-all}" in
     modules)
         make "${args[@]}" -j"$JOBS" modules_prepare
         make "${args[@]}" -j"$JOBS" M="$M" DEVICE_MODULES_PATH="$M" \
-            MTK_PLATFORM=mt6853 modules ;;
+            MTK_PLATFORM=mt6853 modules
+        OUT="$OUT" LLVM_BIN="$LLVM_BIN" bash "$ROOT/cannon/build_midware.sh" ;;
     all)
         configure
         build_adbroot
         make "${args[@]}" -j"$JOBS" Image.gz modules
         make "${args[@]}" -j"$JOBS" M="$M" DEVICE_MODULES_PATH="$M" \
             MTK_PLATFORM=mt6853 modules
+        OUT="$OUT" LLVM_BIN="$LLVM_BIN" bash "$ROOT/cannon/build_midware.sh"
         build_loader
         build_dtb ;;
     *) echo "Usage: $0 {config|kernel|modules|loader|dtb|fscrypt-probe|adbroot|all}" >&2; exit 2 ;;

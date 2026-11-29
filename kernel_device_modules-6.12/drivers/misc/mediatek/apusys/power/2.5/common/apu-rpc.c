@@ -6,6 +6,7 @@
 #include <linux/module.h>
 #include <linux/iopoll.h>
 #include <linux/of_address.h>
+#include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 #include <linux/clk.h>
@@ -273,38 +274,100 @@ int apu_rpc_init_done(struct apu_dev *ad)
 	return 0;
 }
 
+static bool cannon_rpc_ready;
+
+int cannon_apu_preflight(struct device *dev)
+{
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+	static const char * const props[] = { "sys-mux", "sys-mux-parent",
+		"top-mux", "top-pll", "apmix-pll" };
+	struct device_node *node;
+	struct platform_device *supplier;
+	struct apu_dev *parent;
+	struct device_link *link;
+	struct of_phandle_args spec;
+	struct clk *clk;
+	int i, j, count, ret;
+
+	if (!READ_ONCE(cannon_rpc_ready))
+		return -EPROBE_DEFER;
+	for (i = 0; i < ARRAY_SIZE(props); i++) {
+		if (!of_find_property(dev->of_node, props[i], NULL))
+			continue;
+		count = of_count_phandle_with_args(dev->of_node, props[i], "#clock-cells");
+		if (count <= 0)
+			return -EINVAL;
+		for (j = 0; j < count; j++) {
+			ret = of_parse_phandle_with_args(dev->of_node, props[i],
+				"#clock-cells", j, &spec);
+			if (ret)
+				return ret;
+			clk = of_clk_get_from_provider(&spec);
+			of_node_put(spec.np);
+			if (IS_ERR(clk))
+				return PTR_ERR(clk);
+			clk_put(clk);
+		}
+	}
+	node = of_parse_phandle(dev->of_node, "devfreq", 0);
+	if (!node)
+		return 0;
+	supplier = of_find_device_by_node(node);
+	of_node_put(node);
+	if (!supplier)
+		return -EPROBE_DEFER;
+	parent = platform_get_drvdata(supplier);
+	if (!device_is_bound(&supplier->dev) || !parent || IS_ERR_OR_NULL(parent->df)) {
+		put_device(&supplier->dev);
+		return -EPROBE_DEFER;
+	}
+	/* Physical parents already provide this PM dependency. */
+	if (dev->parent != &supplier->dev) {
+		link = device_link_add(dev, &supplier->dev,
+			DL_FLAG_PM_RUNTIME | DL_FLAG_AUTOREMOVE_CONSUMER);
+		if (!link) {
+			put_device(&supplier->dev);
+			return -ENOMEM;
+		}
+	}
+	put_device(&supplier->dev);
+#endif
+	return 0;
+}
+
 static int apu_rpc_probe(struct platform_device *pdev)
 {
-	struct device *dev = &pdev->dev;
+	void __iomem *mapped[3];
+	struct resource *res;
+	int i, ret;
 
 	mutex_init(&rpc_lock);
-	/* rpc register initialization */
-	rpc_reg = of_iomap(pdev->dev.of_node, 0);
-	if (IS_ERR_OR_NULL(rpc_reg)) {
-		arpc_err(dev, "Unable to iomap rpc\n");
-		return -ENODEV;
+	for (i = 0; i < ARRAY_SIZE(mapped); i++) {
+		res = platform_get_resource(pdev, IORESOURCE_MEM, i);
+		if (!res || resource_size(res) < 0x1000)
+			return -EINVAL;
+		mapped[i] = devm_ioremap(&pdev->dev, res->start, resource_size(res));
+		if (!mapped[i])
+			return -ENOMEM;
 	}
-
-	tclk_reg = of_iomap(pdev->dev.of_node, 1);
-	if (!tclk_reg) {
-		arpc_err(dev, "Unable to iomap topclk register\n");
-		return -ENODEV;
+	rpc_reg = mapped[0];
+	tclk_reg = mapped[1];
+	spm_reg = mapped[2];
+	ret = apupw_dbg_register_nodes(&pdev->dev);
+	if (ret) {
+		rpc_reg = tclk_reg = spm_reg = NULL;
+		return dev_err_probe(&pdev->dev, ret, "APU RPC suppliers unavailable\n");
 	}
-
-	spm_reg = of_iomap(pdev->dev.of_node, 2);
-	if (!spm_reg) {
-		arpc_err(dev, "Unable to iomap spm register\n");
-		return -ENODEV;
-	}
-
-	return apupw_dbg_register_nodes(dev);
+	WRITE_ONCE(cannon_rpc_ready, true);
+	dev_info(&pdev->dev, "Cannon APU RPC suppliers ready\n");
+	return 0;
 }
 
 static void apu_rpc_remove(struct platform_device *pdev)
 {
-	dev_info(&pdev->dev, "%s\n", __func__);
-	iounmap(spm_reg);
+	WRITE_ONCE(cannon_rpc_ready, false);
 	apupw_dbg_release_nodes();
+	rpc_reg = tclk_reg = spm_reg = NULL;
 }
 
 static const struct of_device_id of_match[] = {

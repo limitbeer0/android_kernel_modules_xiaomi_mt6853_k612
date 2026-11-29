@@ -1707,6 +1707,8 @@ static inline void MFB_Prepare_Enable_ccf_clock(void)
 /*cmdq enable*/
 	cmdq_mbox_enable(mss_clt->chan);
 	cmdq_mbox_enable(msf_clt->chan);
+	enable_irq(MFB_devs[0].irq);
+	enable_irq(MFB_devs[1].irq);
 }
 
 static inline void MFB_Disable_Unprepare_ccf_clock(void)
@@ -1715,6 +1717,10 @@ static inline void MFB_Disable_Unprepare_ccf_clock(void)
 	 * MFB clk -> CG_SCP_SYS_ISP -> CG_MM_SMI_COMMON -> CG_SCP_SYS_DIS
 	 */
 
+	disable_irq(MFB_devs[0].irq);
+	disable_irq(MFB_devs[1].irq);
+	cmdq_mbox_stop(msf_clt);
+	cmdq_mbox_stop(mss_clt);
 	// cmdq disable
 	cmdq_mbox_disable(msf_clt->chan);
 	cmdq_mbox_disable(mss_clt->chan);
@@ -3713,6 +3719,8 @@ static signed int MFB_open(struct inode *pInode, struct file *pFile)
 	struct MFB_USER_INFO_STRUCT *pUserInfo = NULL;
 	unsigned long flags;
 
+	if (nr_MFB_devs < 3 || !mss_clt || !msf_clt)
+		return -ENODEV;
 	LOG_DBG("- E. UserCount: %d.", MFBInfo.UserCount);
 
 
@@ -4045,6 +4053,52 @@ static signed int MFB_probe(struct platform_device *pDev)
 		return -ENXIO;
 	}
 
+	/* The register array has fixed MSF, MSS, IMG order. Suppliers may
+	 * defer MSF even if MSS appears first in the stock DT.
+	 */
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
+		if (of_device_is_compatible(pDev->dev.of_node, "mediatek,mss") &&
+		    nr_MFB_devs != 1)
+			return -EPROBE_DEFER;
+		if (of_device_is_compatible(pDev->dev.of_node, "mediatek,imgsys_mfb") &&
+		    nr_MFB_devs != 2)
+			return -EPROBE_DEFER;
+		if (of_device_is_compatible(pDev->dev.of_node, "mediatek,msf")) {
+			struct clk *clk;
+			int k, ret;
+			const char *names[] = {"MFB_CG_IMG_0", "MFB_CG_IMG_1",
+				"MFB_CG_IMG_2", "MFB_CG_IMG_3", "MFB_CG_IMG_4"};
+			for (k = 0; k < ARRAY_SIZE(names); k++) {
+				clk = devm_clk_get(&pDev->dev, names[k]);
+				if (IS_ERR(clk))
+					return PTR_ERR(clk);
+			}
+			ret = dev_pm_opp_of_add_table(&pDev->dev);
+			if (ret)
+				return ret;
+			regu = devm_regulator_get(&pDev->dev, "dvfsrc-vcore");
+			if (IS_ERR(regu))
+				return PTR_ERR(regu);
+			for (k = 0; k < 8; k++) {
+				char name[32];
+				snprintf(name, sizeof(name), k < 6 ? "mfb_qos_rdma%d" :
+					"mfb_qos_wdma%d", k < 6 ? k : k - 6);
+				path_mfb[k] = of_mtk_icc_get(&pDev->dev, name);
+				if (IS_ERR(path_mfb[k]))
+					return PTR_ERR(path_mfb[k]);
+			}
+		}
+		if (nr_MFB_devs < 2) {
+			struct cmdq_client *cl = cmdq_mbox_create(&pDev->dev, 0);
+			if (IS_ERR_OR_NULL(cl))
+				return cl ? PTR_ERR(cl) : -EPROBE_DEFER;
+			if (nr_MFB_devs == 0)
+				msf_clt = cl;
+			else
+				mss_clt = cl;
+		}
+	}
+
 	nr_MFB_devs += 1;
 	_mfb_dev = krealloc(MFB_devs,
 		sizeof(struct MFB_device) * nr_MFB_devs, GFP_KERNEL);
@@ -4095,7 +4149,7 @@ static signed int MFB_probe(struct platform_device *pDev)
 				MFB_IRQ_CB_TBL[i].device_name) == 0) {
 				Ret = request_irq(MFB_dev->irq,
 				    (irq_handler_t) MFB_IRQ_CB_TBL[i].isr_fp,
-				    irq_info[2],
+				    irq_info[2] | IRQF_NO_AUTOEN,
 				    (const char *)MFB_IRQ_CB_TBL[i].device_name,
 				    NULL);
 
@@ -4150,7 +4204,8 @@ MFB_add_device_link(pDev);
 	/*cmdq*/
 	MFB_cmdq_dev = &pDev->dev;
 	if (nr_MFB_devs == 2) {
-		mss_clt = cmdq_mbox_create(MFB_cmdq_dev, 0);
+		if (!IS_ENABLED(CONFIG_CANNON_BRINGUP))
+			mss_clt = cmdq_mbox_create(MFB_cmdq_dev, 0);
 		LOG_INF("mss_clt: 0x%p\n", mss_clt);
 		of_property_read_u16(MFB_cmdq_dev->of_node,
 				"mss_frame_done", &mss_done_event_id);
@@ -4158,7 +4213,8 @@ MFB_add_device_link(pDev);
 				"mss_token", &mss_token_id);
 	}
 	if (nr_MFB_devs == 1) {
-		msf_clt = cmdq_mbox_create(MFB_cmdq_dev, 0);
+		if (!IS_ENABLED(CONFIG_CANNON_BRINGUP))
+			msf_clt = cmdq_mbox_create(MFB_cmdq_dev, 0);
 		LOG_INF("msf_clt: 0x%p\n", msf_clt);
 		of_property_read_u16(MFB_cmdq_dev->of_node,
 				"msf_frame_done", &msf_done_event_id);
@@ -4243,12 +4299,17 @@ MFB_add_device_link(pDev);
 PM_OK:
 		/*gki pmqos*/
 #ifdef MFB_PMQOS
-		dev_pm_opp_of_add_table(MFB_dev->dev);
+		if (!IS_ENABLED(CONFIG_CANNON_BRINGUP))
+			dev_pm_opp_of_add_table(MFB_dev->dev);
 		regu = devm_regulator_get(MFB_dev->dev, "dvfsrc-vcore");
 		num_available = dev_pm_opp_get_opp_count(MFB_dev->dev);
 		/* number of available opp */
-		avail_size = sizeof(u64) * num_available;
-		speeds = kzalloc(avail_size, GFP_KERNEL);
+		if (num_available <= 0)
+			return -EINVAL;
+		avail_size = sizeof(u64) * max(num_available, 3);
+		speeds = devm_kzalloc(&pDev->dev, avail_size, GFP_KERNEL);
+		if (!speeds)
+			return -ENOMEM;
 		freq = 0;
 		while (!IS_ERR(opp = dev_pm_opp_find_freq_ceil(MFB_dev->dev, &freq))) {
 			speeds[j] = freq;
@@ -4257,6 +4318,10 @@ PM_OK:
 			j++;
 			dev_pm_opp_put(opp);
 		}
+
+		/* The three old HAL levels use one measured fixed OPP on Cannon. */
+		if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && num_available == 1)
+			speeds[1] = speeds[2] = speeds[0];
 
 		path_mfb[0] = of_mtk_icc_get(MFB_dev->dev, "mfb_qos_rdma0");
 		path_mfb[1] = of_mtk_icc_get(MFB_dev->dev, "mfb_qos_rdma1");

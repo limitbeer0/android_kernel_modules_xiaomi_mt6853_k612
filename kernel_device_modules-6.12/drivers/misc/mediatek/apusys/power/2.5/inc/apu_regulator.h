@@ -76,6 +76,8 @@ struct apu_regulator {
 	struct apu_regulator *notify_reg;
 	int (*notify_func)(struct notifier_block *nb, ulong event, void *data);
 	struct notifier_block nb;
+	bool notifier_registered;
+	bool work_initialized;
 
 	int constrain_band;
 	int constrain_volt;

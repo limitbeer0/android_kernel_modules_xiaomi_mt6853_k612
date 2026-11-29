@@ -13,6 +13,7 @@
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/interrupt.h>
+#include <linux/irq.h>
 #include <linux/platform_device.h>
 #include <linux/types.h>
 /* #include <asm/io.h> */
@@ -1503,7 +1504,15 @@ static signed int RSC_DumpReg(void)
 	LOG_INF("[0x%08X %08X]\n", (unsigned int)(RSC_DCM_STAUS_HW),
 		(unsigned int)RSC_RD32(RSC_DCM_STAUS_REG));
 
-	mt_irq_dump_status(RSCInfo.IrqNum);
+	{
+		bool pending = false, active = false;
+		int pending_ret = irq_get_irqchip_state(RSCInfo.IrqNum,
+			IRQCHIP_STATE_PENDING, &pending);
+		int active_ret = irq_get_irqchip_state(RSCInfo.IrqNum,
+			IRQCHIP_STATE_ACTIVE, &active);
+		LOG_INF("IRQ %u pending=%d(%d) active=%d(%d)\n",
+			RSCInfo.IrqNum, pending, pending_ret, active, active_ret);
+	}
 
 	LOG_INF("- X.");
 	return Ret;
@@ -2813,6 +2822,7 @@ static signed int RSC_open(struct inode *pInode, struct file *pFile)
 
 	register_requests(&rsc_reqs, sizeof(struct RSC_Config));
 	set_engine_ops(&rsc_reqs, &rsc_ops);
+	enable_irq(RSCInfo.IrqNum);
 
 
 EXIT:
@@ -2858,6 +2868,8 @@ static signed int RSC_release(struct inode *pInode, struct file *pFile)
 
 	spin_unlock(&(RSCInfo.SpinLockRSCRef));
 
+	disable_irq(RSCInfo.IrqNum);
+	cmdq_mbox_stop(cmdq_clt);
 	cmdq_mbox_disable(cmdq_clt->chan);
 	/* Disable clock. */
 	RSC_EnableClock(MFALSE);
@@ -3076,6 +3088,34 @@ static signed int RSC_probe(struct platform_device *pDev)
 		return -ENXIO;
 	}
 
+	node = of_parse_phandle(pDev->dev.of_node, "mediatek,larb", 0);
+	if (!node)
+		return -EINVAL;
+	pdev = of_find_device_by_node(node);
+	of_node_put(node);
+	if (!pdev || !pdev->dev.driver)
+		return -EPROBE_DEFER;
+	{
+		struct clk *clk;
+		clk = devm_clk_get(&pDev->dev, "RSC_CLK_IPE_LARB20");
+		if (IS_ERR(clk))
+			return PTR_ERR(clk);
+		clk = devm_clk_get(&pDev->dev, "RSC_CLK_IPE_RSC");
+		if (IS_ERR(clk))
+			return PTR_ERR(clk);
+	}
+	cmdq_base = cmdq_register_device(&pDev->dev);
+	if (IS_ERR_OR_NULL(cmdq_base))
+		return cmdq_base ? PTR_ERR(cmdq_base) : -ENODEV;
+	cmdq_clt = cmdq_mbox_create(&pDev->dev, 0);
+	if (IS_ERR_OR_NULL(cmdq_clt))
+		return cmdq_clt ? PTR_ERR(cmdq_clt) : -EPROBE_DEFER;
+	cmdq_event_id = cmdq_dev_get_event(&pDev->dev, "rsc_eof");
+	if (cmdq_event_id < 0) {
+		cmdq_mbox_destroy(cmdq_clt);
+		return cmdq_event_id;
+	}
+
 	nr_RSC_devs += 1;
 	_rsc_dev = krealloc(RSC_devs, sizeof(struct RSC_device) * nr_RSC_devs,
 								GFP_KERNEL);
@@ -3143,7 +3183,7 @@ static signed int RSC_probe(struct platform_device *pDev)
 				    request_irq(RSC_dev->irq,
 						(irq_handler_t)
 						RSC_IRQ_CB_TBL[i].isr_fp,
-						irq_info[2],
+						irq_info[2] | IRQF_NO_AUTOEN,
 						(const char *)RSC_IRQ_CB_TBL[i]
 							.device_name, NULL);
 				if (Ret) {
@@ -3267,9 +3307,6 @@ static signed int RSC_probe(struct platform_device *pDev)
 		/* init cmdq */
 		cmdq_base = NULL;
 
-		cmdq_base = cmdq_register_device(&pDev->dev);
-		cmdq_clt = cmdq_mbox_create(&pDev->dev, 0);
-		cmdq_event_id = cmdq_dev_get_event(&pDev->dev, "rsc_eof");
 
 		RSC_add_device_link(pDev);
 	}

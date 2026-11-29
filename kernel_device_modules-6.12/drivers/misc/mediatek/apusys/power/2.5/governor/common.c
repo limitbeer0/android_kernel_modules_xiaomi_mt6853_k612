@@ -73,6 +73,10 @@ struct apu_gov_data *apu_gov_init(struct device *dev,
 		goto free_passdata;
 	if (!pgov_data->depth)
 		pf->polling_ms = APUGOV_POLL_RATE;
+	/* Fixed bringup OPPs do not need a worker racing initial vote setup. */
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
+	    of_property_read_bool(dev->of_node, "xiaomi,cannon-fixed-opp"))
+		pf->polling_ms = 0;
 
 	aprobe_info(dev, " has \"%s\" devfreq parent, depth %d, poll rate %dms, gov %s\n",
 		    (!IS_ERR(pgov_data->parent)) ?

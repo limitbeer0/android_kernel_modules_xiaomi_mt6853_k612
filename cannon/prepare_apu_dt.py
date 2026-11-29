@@ -2,6 +2,11 @@
 """Generate disabled native APU2.5 consumers using Cannon legacy clock IDs."""
 from pathlib import Path
 import re
+import argparse
+
+parser=argparse.ArgumentParser()
+parser.add_argument("--enable-power", action="store_true")
+args=parser.parse_args()
 
 root=Path(__file__).resolve().parents[1]
 vendor=root/'kernel_device_modules-6.12'
@@ -47,6 +52,9 @@ text='''// SPDX-License-Identifier: GPL-2.0-only
   vsram-supply = <0x9f>;
  };
  cannon_apucore: APUCORE {
+   #address-cells = <2>;
+   #size-cells = <2>;
+   ranges;
   compatible = "mtk6853,apucore";
   status = "disabled";
   operating-points-v2 = <&cannon_apu_core_opp>;
@@ -67,8 +75,54 @@ text='''// SPDX-License-Identifier: GPL-2.0-only
    gov = "apuconstrain";
    depth = <2>;
    consumer = <0x8c>;
+    // Created only after APUCONN PM/devfreq and its IOMMU link are ready.
+    #address-cells = <2>;
+    #size-cells = <2>;
+    ranges;
+    mtk_apu_mem_code {
+     compatible = "mediatek, apu_mem_code";
+     status = "disabled";
+     #address-cells = <2>;
+     #size-cells = <2>;
+     type = <1>;
+     mask = /bits/ 64 <0x3ffffffff>;
+     dma-ranges = <3 0 3 0 1 0>;
+     // MTK_M4U_DOM_ID(5, 22, 0): APU DATA, boundary 3.
+     iommus = <0x8c 0x502c0>;
+     xiaomi,cannon-verify-iova;
+    };
+    mtk_apu_mem_data {
+     compatible = "mediatek, apu_mem_data";
+     status = "disabled";
+     #address-cells = <2>;
+     #size-cells = <2>;
+     type = <2>;
+     mask = /bits/ 64 <0x3ffffffff>;
+     dma-ranges = <3 0 3 0 1 0>;
+     iommus = <0x8c 0x502c0>;
+     xiaomi,cannon-verify-iova;
+    };
   };
  };
+ mtk_apu_mdw: mtk_apu_mdw {
+  compatible = "mediatek, apu_mdw";
+  status = "disabled";
+  version = <2>;
+  dsp_mask = <0xff>;
+  dla_mask = <0xff>;
+  dma_mask = <0xff>;
+ };
+};
+&{/m4u@19010000} {
+ compatible = "mediatek,mt6853-apu-iommu";
+ status = "disabled";
+ iommu_id = <0>;
+ iommu_type = "apu";
+ mediatek,apu-power = <&{/apusys_power}>;
+ power-domains = <0x49 18>;
+ // MT6853 APUCONN native PM enables the IOMMU gate with its CG set.
+ /delete-property/ clocks;
+ /delete-property/ clock-names;
 };
 &{/apusys_power} {
  APUCB {
@@ -121,6 +175,11 @@ values={
 for key,value in values.items():
     text=text.replace('@'+key+'@',value)
 assert '@RPC_' not in text
-out=vendor/'arch/arm64/boot/dts/mediatek/cannon-apu-prep.dtsi'
+text=text.replace('operating-points-v2 = <&cannon_apu_', 'xiaomi,cannon-fixed-opp;\n  operating-points-v2 = <&cannon_apu_')
+if args.enable_power:
+    text=text.replace('status = "disabled"', 'status = "okay"')
+    text=text.replace('// Prepared native MT6853 APU2.5 graph, NOT included by cannon.dts yet.', '// Native MT6853 APU2.5 power graph.')
+    text=text.replace('// All consumers stay disabled pending RPC/IOMMU/firmware integration.', '// Fixed OPP power bringup; IOMMU, firmware and middleware remain separate.')
+out=vendor/('arch/arm64/boot/dts/mediatek/cannon-apu.dtsi' if args.enable_power else 'arch/arm64/boot/dts/mediatek/cannon-apu-prep.dtsi')
 out.write_text(text)
-print('Prepared disabled APU graph:',out)
+print('Prepared APU power graph:',out)

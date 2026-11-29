@@ -70,20 +70,25 @@ static int mdw_ap_late_init(struct mdw_device *mdev)
 
 	mdw_ap_tag_init();
 
+	pr_info("CANNON_TRACE: ap_late_init before rsc_init\n");
 	/* init resource mgr */
 	ret = mdw_rsc_init();
+	pr_info("CANNON_TRACE: ap_late_init after rsc_init ret=%d\n", ret);
 	if (ret) {
 		mdw_drv_err("rsc init fail\n");
 		goto out;
 	}
 
+	pr_info("CANNON_TRACE: ap_late_init before sample_init\n");
 	/* init sample driver */
 	ret = mdw_sample_init();
+	pr_info("CANNON_TRACE: ap_late_init after sample_init ret=%d\n", ret);
 	if (ret) {
 		mdw_drv_err("init sample dev fail\n");
 		goto rsc_deinit;
 	}
 
+	pr_info("CANNON_TRACE: ap_late_init before vlm_property\n");
 	/* init mem infos */
 	ret = mdw_rvs_get_vlm_property(
 		&mdev->minfos[MDW_MEM_TYPE_VLM].device_va,
@@ -92,6 +97,8 @@ static int mdw_ap_late_init(struct mdw_device *mdev)
 		mdw_drv_warn("vlm wrong\n");
 		mdev->minfos[MDW_MEM_TYPE_VLM].device_va = 0;
 		mdev->minfos[MDW_MEM_TYPE_VLM].size = 0;
+		/* VLM is optional; do not fail late_init on its absence. */
+		ret = 0;
 	} else {
 		bitmap_set(mdev->mem_mask, MDW_MEM_TYPE_VLM, 1);
 	}

@@ -92,18 +92,35 @@ def main():
                 if (get(merged, "s", node, "compatible") != compatible or
                         get(merged, "x", node, "power-domains") != spm_phandle + " " + domain):
                     raise SystemExit("Camera clock provider/domain changed after signed overlay")
-        if get(merged, "x", "/m4u@14016000", "mediatek,larbs") != "81 84 8d 90 91 92 93 94 95":
+        if get(merged, "x", "/m4u@14016000", "mediatek,larbs") != "81 84 8d 90 91 92 93 94 95 98":
             raise SystemExit("Camera LARBs missing from native IOMMU after stock overlay")
         for node, domain in (("/smi_larb13@1a001000", "f"),
                              ("/smi_larb14@1a002000", "f"),
                              ("/smi_larb16@1a00f000", "10"),
-                             ("/smi_larb17@1a010000", "11")):
+                             ("/smi_larb17@1a010000", "11"),
+                             ("/smi_larb20@1b00f000", "9")):
             if (get(merged, "s", node, "clock-names") != "apb smi gals0 gals1" or
                     get(merged, "x", node, "power-domains") !=
                     get(merged, "x", "/power-controller@10006000", "phandle") + " " + domain):
                 raise SystemExit("Camera SMI clock/domain binding lost after stock overlay")
         m4u = get(merged, "x", "/m4u@14016000", "phandle")
-        for larb, ports in ((2, range(4)), (9, range(26)), (11, range(15, 26)), (13, range(9)), (16, range(17)), (17, range(17))):
+        ccu = "/ccu@1a101000"
+        if (get(merged, "x", ccu, "iommus") != m4u + " 301a9 " + m4u + " 301aa" or
+                get(merged, "x", "/cannon-ccu1", "iommus") != m4u + " 401c4 " + m4u + " 401c5"):
+            raise SystemExit("CCU domain 3/4 stream bindings changed after overlay")
+        if (get(merged, "x", "/rsc@1b003000", "iommus") != m4u + " 20284 " + m4u + " 20285" or
+                get(merged, "x", "/rsc@1b003000", "mboxes") !=
+                get(merged, "x", "/gce_mbox@10228000", "phandle") + " 17 0 1"):
+            raise SystemExit("RSC DMA streams or normal GCE thread changed after overlay")
+
+        gce = get(merged, "x", "/gce_mbox@10228000", "phandle")
+        for node, thread, base, irq in (("/msf@15810000", "15", "15810000", "1f4"),
+                                       ("/mss@15812000", "16", "15812000", "1f5")):
+            if (get(merged, "x", node, "mboxes") != gce + " " + thread + " 0 1" or
+                    get(merged, "x", node, "reg") != "0 " + base + " 0 1000" or
+                    get(merged, "x", node, "interrupts") != "0 " + irq + " 4"):
+                raise SystemExit("MFB physical registers, IRQ or normal GCE thread changed")
+        for larb, ports in ((2, range(4)), (9, range(26)), (11, range(15, 26)), (13, range(9)), (16, range(17)), (17, range(17)), (20, range(4, 6))):
             node = "/cannon-camera-dma-larb" + str(larb)
             if get(merged, "s", node, "compatible") != "xiaomi,cannon-camera-dma":
                 raise SystemExit("Unexpected camera DMA mapper compatible")
@@ -125,13 +142,24 @@ def main():
             raise SystemExit("DIP must use real LARB9 CAM IOMMU domain")
         if get(merged, "x", "/dip_a0@15021000", "interrupts") != "0 15a 4":
             raise SystemExit("DIP_A must retain Cannon SPI346")
+        for node in ("/cannon-apu-rpc@190f0000", "/APUCORE", "/APUCORE/APUCONN",
+                     "/apusys_power/APUVPU", "/apusys_power/APUVPU/APUVPU@0",
+                     "/apusys_power/APUVPU/APUVPU@1"):
+            if get(merged, "s", node, "status") != "okay":
+                raise SystemExit("Native APU power consumer disabled after signed overlay")
+        if get(merged, "x", "/apusys_power/APUVPU", "sys-mux") != "3e ec 3e ed":
+            raise SystemExit("APU needs the real native DSP factor aliases236/237")
+        if get(merged, "x", "/cannon-apu-rpc@190f0000", "clocks") != "3e a5 3e a7 3e a9 3e aa":
+            raise SystemExit("APU RPC must retain Cannon DSP clock lookup IDs")
+        if get(merged, "u", "/cannon-apu-core-opp/opp-546000000", "opp-microvolt") != "725000":
+            raise SystemExit("APU core must preserve tested display/ISP725mV floor")
         mdp = "/cannon-mdp@1f000000"
         if (get(merged, "s", mdp, "compatible").split()[0] != "xiaomi,cannon-mdp" or
                 get(merged, "u", mdp, "thread-count") != "24" or
                 get(merged, "u", mdp, "mboxes") !=
-                "82 19 0 1 82 20 0 1 82 21 0 1 82 22 0 1" or
+                "82 19 0 1 82 20 0 1" or
                 get(merged, "x", mdp, "mediatek,mailbox-gce") != "52"):
-            raise SystemExit("Cannon MDP must use real normal GCE threads19..22")
+            raise SystemExit("Cannon MDP must use real normal GCE threads19..20")
         if (get(merged, "x", "/mdpsys_config@1f000000", "iommus") !=
                 "83 20040 83 20041 83 20042 83 20043"):
             raise SystemExit("MDP data imports must use the real LARB2 IOMMU domain")
@@ -153,7 +181,7 @@ def main():
                 get(merged, "x", common, "mmdvfs-dvfsrc-vcore-supply") !=
                 get(merged, "x", vcore, "phandle")):
             raise SystemExit("MMQoS common/Vcore supplier reference changed after overlay")
-        if (get(merged, "x", mmqos, "mediatek,larbs-supply") != "81 84 8d 90 91 92 93 94 95" or
+        if (get(merged, "x", mmqos, "mediatek,larbs-supply") != "81 84 8d 90 91 92 93 94 95 98" or
                 get(merged, "x", mmqos, "clocks") != "3e 9d"):
             raise SystemExit("Cannon MMQoS LARB/clock bindings changed after overlay")
         isp = "/camisp_legacy@1a000000"

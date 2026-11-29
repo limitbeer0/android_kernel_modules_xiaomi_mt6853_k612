@@ -859,8 +859,10 @@ int apupw_dbg_register_nodes(struct device *dev)
 		}
 
 		ret = apupw_dbg_register_regulator(name, reg);
-		if (ret)
+		if (ret) {
+			regulator_put(reg);
 			goto out;
+		}
 	}
 
 	of_property_for_each_string(dev->of_node, "clock-names",
@@ -873,8 +875,10 @@ int apupw_dbg_register_nodes(struct device *dev)
 		}
 
 		ret = apupw_dbg_register_clk(name, clk);
-		if (ret)
+		if (ret) {
+			clk_put(clk);
 			goto out;
+		}
 	}
 
 	of_property_for_each_string(dev->of_node, "atf-clock-names",
@@ -914,11 +918,15 @@ int apupw_dbg_register_nodes(struct device *dev)
 		}
 
 		ret = apupw_dbg_register_cg(name, (cgaddr + offset));
-		if (ret)
+		if (ret) {
+			iounmap(cgaddr);
 			goto out;
+		}
 		idx++;
 	}
 out:
+	if (ret)
+		apupw_dbg_release_nodes();
 	return ret;
 }
 

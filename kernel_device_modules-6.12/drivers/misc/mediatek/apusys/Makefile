@@ -55,41 +55,41 @@ ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/midware/$(APU
 ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/midware/$(APUSYS_VERSION_MIDWARE)/plat/sanity/
 ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/$(UTIL_DIR)/
 
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_drv.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_fence.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_dev.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_ioctl.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_mem.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_mem_pool.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cmd.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cmn.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_hs.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_sysfs.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_dbg.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_import.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_util.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cb_appendix.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/mdw_plat_v6.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_cmd.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_sched.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_dispr.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue_deadline.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue_norm.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_rsc.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_tag.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/sample/mdw_sample.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv_dev.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv_tag.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/power_budget/mdw_pb.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/cmd_history/mdw_ch.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_drv.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_ioctl.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_cmd.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_hs.o
-# apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/dvfs_policy/mdw_dplcy.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_drv.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_fence.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_dev.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_ioctl.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_mem.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_mem_pool.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cmd.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cmn.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_hs.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_sysfs.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_dbg.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_import.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_util.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/mdw_cb_appendix.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/mdw_plat_v6.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_cmd.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_sched.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_dispr.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue_deadline.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_queue_norm.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_rsc.o
+apusys-$(CONFIG_MTK_APUSYS_DEBUG) += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/mdw_ap_tag.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ap/sample/mdw_sample.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv_dev.o
+apusys-$(CONFIG_MTK_APUSYS_DEBUG) += midware/$(APUSYS_VERSION_MIDWARE)/plat/rv/mdw_rv_tag.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/power_budget/mdw_pb.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/cmd_history/mdw_ch.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_drv.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_ioctl.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_cmd.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/ext/mdw_ext_hs.o
+apusys-objs += midware/$(APUSYS_VERSION_MIDWARE)/plat/dvfs_policy/mdw_dplcy.o
 
 # support trace
 CFLAGS_mtk_apu_events.o	:= -I$(src)
@@ -244,6 +244,11 @@ ccflags-y += -I$(src)/mdla/
 # apusys-objs += $(VPU)/vpu_debug.o
 # apusys-objs += $(VPU)/vpu_dump.o
 # endif
+
+# cannon VPU 4.0 (MT6853) port.  The objects are linked into
+# cannon_apusys_mdw.ko (see below); vpu_init()/vpu_exit() are called from
+# midware/3.0/cannon_mdw_entry.c.  The standalone CONFIG_CANNON_VPU40 ko
+# target is gone (it would create a second init_module in the same tree).
 
 # # devapc
 # apusys-objs += devapc/dapc.o
@@ -439,3 +444,51 @@ ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/hds/platform/
 # apusys-objs += hds/platform/hds_plat.o
 # apusys-objs += hds/platform/1.0/hds_plat_1_0.o
 # apusys-objs += hds/platform/1.0/hds_plat_1_0_tag.o
+
+
+# ---- Cannon standalone APU midware (1.1 UAPI compat target) ----
+# Build the 3.0 midware as a standalone loadable module, including the
+# native backend providers it references (reviser / sysmem / trace / plat).
+obj-$(CONFIG_MTK_APUSYS_SUPPORT) += cannon_apusys_mdw.o
+# VPU 4.0 (MT6853, 4.14 vendor port) objects, linked into cannon_apusys_mdw.
+CANNON_VPU40_DIR := vpu/cannon40
+CANNON_VPU40_OBJS := $(CANNON_VPU40_DIR)/vpu_main.o $(CANNON_VPU40_DIR)/vpu_algo.o \
+		     $(CANNON_VPU40_DIR)/vpu_cmd.o $(CANNON_VPU40_DIR)/vpu_hw.o \
+		     $(CANNON_VPU40_DIR)/vpu_mem.o $(CANNON_VPU40_DIR)/vpu_power.o \
+		     $(CANNON_VPU40_DIR)/vpu_cfg.o
+ccflags-y += -I$(src)/$(CANNON_VPU40_DIR)
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/power/2.5/inc/
+MDW_MIDWARE_OBJS := $(filter-out secure_mem/smmu_device.o,$(apusys-objs))
+cannon_apusys_mdw-y := midware/$(APUSYS_VERSION_MIDWARE)/cannon_mdw_entry.o
+cannon_apusys_mdw-y += midware/$(APUSYS_VERSION_MIDWARE)/cannon_mdw_stubs.o
+cannon_apusys_mdw-y += midware/$(APUSYS_VERSION_MIDWARE)/cannon_mdw_compat.o
+cannon_apusys_mdw-y += $(MDW_MIDWARE_OBJS)
+cannon_apusys_mdw-y += midware/$(APUSYS_VERSION_MIDWARE)/plat/mdw_plat_v2.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_export.o
+cannon_apusys_mdw-y += apu_mem/apu_mem_export.o
+cannon_apusys_mdw-y += midware/$(APUSYS_VERSION_MIDWARE)/plat/sanity/mdw_sanity.o
+cannon_apusys_mdw-y += apu_mem/apu_sysmem_drv.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_dbg.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_drv.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_hw_mgt.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_import.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_mem.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_power.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_remote.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_remote_cmd.o
+cannon_apusys_mdw-y += $(REVISER_COMN)/reviser_table_mgt.o
+cannon_apusys_mdw-y += apusys_rv/apu_ipi.o
+cannon_apusys_mdw-y += pbm/apu_power_budget.o
+cannon_apusys_mdw-y += apusys_rv/apu_deepidle.o
+cannon_apusys_mdw-y += apusys_rv/apu_mbox.o
+cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/reviser_plat.o
+cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/reviser_device.o
+cannon_apusys_mdw-y += apu_mem/apu_sysmem_aram.o
+cannon_apusys_mdw-y += apu_mem/apu_sysmem_dbg.o
+cannon_apusys_mdw-y += apu_mem/apu_sysmem_dmaheap.o
+cannon_apusys_mdw-y += hw_logger/hw_logger.o
+cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/v_1_0/reviser_plat_v1_0.o
+cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/v_1_0/reviser_hw_v1_0.o
+cannon_apusys_mdw-y += apu_mem/reviser/2.0/platform/v_1_0/reviser_reg_v1_0.o
+cannon_apusys_mdw-y += $(UTIL_DIR)/apusys_trace.o
+cannon_apusys_mdw-y += $(CANNON_VPU40_OBJS)

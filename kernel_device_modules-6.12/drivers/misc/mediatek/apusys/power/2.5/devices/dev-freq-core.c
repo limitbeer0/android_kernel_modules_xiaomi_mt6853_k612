@@ -21,6 +21,7 @@
 #include "apu_of.h"
 #include "apu_dbg.h"
 #include "apu_trace.h"
+#include "apu_rpc.h"
 
 static int core_devfreq_target(struct device *dev,
 				unsigned long *rate, u32 flags)
@@ -135,6 +136,9 @@ static int core_devfreq_probe(struct platform_device *pdev)
 	const struct apu_plat_data *apu_data = NULL;
 	int err = 0;
 
+	err = cannon_apu_preflight(dev);
+	if (err)
+		return dev_err_probe(dev, err, "APU dependencies unavailable\n");
 	dev_info(&pdev->dev, "%s\n", __func__);
 	apu_data = of_device_get_match_data(&pdev->dev);
 	if (!apu_data) {
@@ -171,8 +175,10 @@ static int core_devfreq_probe(struct platform_device *pdev)
 		goto uninit_clks;
 
 	pf = devm_kzalloc(dev, sizeof(struct devfreq_dev_profile), GFP_KERNEL);
-	if (!pf)
+	if (!pf) {
+		err = -ENOMEM;
 		goto uninit_rguls;
+	}
 
 	pf->get_cur_freq = core_devfreq_curFreq;
 	pf->target = core_devfreq_target;
@@ -182,22 +188,28 @@ static int core_devfreq_probe(struct platform_device *pdev)
 		goto uninit_rguls;
 
 	/* initial run time power management */
-	pm_runtime_enable(dev);
 
-	err = apu_add_devfreq(ad);
-	if (err)
-		goto uninit_devfreq;
 
 	err = ad->plat_ops->init_misc(ad);
 	if (err)
 		goto uninit_devfreq;
 
 	/* Enumerate child at last, since child need parent's devfreq */
+	pm_runtime_enable(dev);
+	err = apu_add_devfreq(ad);
+	if (err)
+		goto disable_pm;
 	err = of_platform_populate(dev->of_node, NULL, NULL, dev);
-	if (!err)
+	if (!err) {
+		dev_info(dev, "Cannon APU %s ready with native PM/devfreq\n", ad->name);
 		goto out;
+	}
 
 	apower_err(dev, "[%s] populate fail\n", __func__);
+	of_platform_depopulate(dev);
+	apu_del_devfreq(ad);
+disable_pm:
+	pm_runtime_disable(dev);
 uninit_devfreq:
 	ad->plat_ops->uninit_devfreq(ad);
 uninit_rguls:
@@ -207,6 +219,7 @@ uninit_clks:
 uninit_opps:
 	ad->plat_ops->uninit_opps(ad);
 free_ad:
+	platform_set_drvdata(pdev, NULL);
 	devm_kfree(dev, ad);
 out:
 	return err;
@@ -217,16 +230,15 @@ static void core_devfreq_remove(struct platform_device *pdev)
 {
 	struct apu_dev *ad = platform_get_drvdata(pdev);
 
-	dev_info(&pdev->dev, "%s\n", __func__);
 	of_platform_depopulate(ad->dev);
-	/* disable run time power management */
+	apu_del_devfreq(ad);
+	pm_runtime_barrier(ad->dev);
 	pm_runtime_disable(ad->dev);
+	ad->plat_ops->uninit_devfreq(ad);
 	ad->plat_ops->uninit_rguls(ad);
 	ad->plat_ops->uninit_clks(ad);
 	ad->plat_ops->uninit_opps(ad);
-	/* remove apu_device from list */
-	apu_del_devfreq(ad);
-	ad->plat_ops->uninit_devfreq(ad);
+	platform_set_drvdata(pdev, NULL);
 }
 
 static const struct apu_plat_data mt6873_core_data = {

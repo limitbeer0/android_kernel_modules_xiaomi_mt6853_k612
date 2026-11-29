@@ -33,7 +33,9 @@ int mdw_dev_init(struct device *dev, struct mdw_device *mdev)
 	mdw_drv_info("mdw dev init type(%d-%u)\n",
 		mdev->driver_type, mdev->mdw_ver);
 
+	pr_info("CANNON_TRACE: dev_init before allocator\n");
 	mdev->allocator = apu_sysmem_create_allocator(0xffffffff);
+	pr_info("CANNON_TRACE: dev_init after allocator %s\n", mdev->allocator?"OK":"NULL");
 	if (!mdev->allocator) {
 		mdw_drv_err("create allocator failed\n");
 		ret = -ENOMEM;
@@ -61,7 +63,9 @@ int mdw_dev_init(struct device *dev, struct mdw_device *mdev)
 	}
 
 	if (mdev->plat_funcs) {
+		pr_info("CANNON_TRACE: dev_init before late_init\n");
 		ret = mdev->plat_funcs->late_init(mdev);
+		pr_info("CANNON_TRACE: dev_init after late_init ret=%d\n", ret);
 		if (ret) {
 			mdw_drv_err("late init failed(%d)\n", ret);
 			goto free_allocator;
@@ -73,7 +77,10 @@ int mdw_dev_init(struct device *dev, struct mdw_device *mdev)
 	goto out;
 
 free_allocator:
-	apu_sysmem_delete_allocator(mdev->allocator);
+	/* Cannon: the allocator may have failed to be created (APU memory
+	 * backends defer at this boot stage). Never delete a NULL allocator. */
+	if (mdev->allocator)
+		apu_sysmem_delete_allocator(mdev->allocator);
 	mdev->allocator = NULL;
 out:
 	return ret;

@@ -34,3 +34,6 @@ ccu_isp6s-objs += ccu_qos.o
 ccu_isp6s-objs += ccu_drv.o
 ccu_isp6s-objs += ccu_ipc.o
 ccu_isp6s-objs += ccu_mva.o
+
+# This target can be reached directly from the Cannon module Kbuild.
+ccflags-y += -DMTK_VPU_KERNEL -DCCU_AF_ENABLE

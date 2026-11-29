@@ -62,7 +62,7 @@ static LIST_HEAD(cannon_debug_list);
 static DEFINE_MUTEX(cannon_debug_lock);
 static struct delayed_work cannon_debug_work;
 static bool cannon_debug_stopping;
-static struct device *cannon_dma_devs[18];
+static struct device *cannon_dma_devs[24];
 
 static void cannon_debug_free(struct cannon_debug *entry)
 {
@@ -130,7 +130,13 @@ static bool cannon_camera_port(u32 id)
 	       (larb == 9 && port < 26) ||
 	       (larb == 11 && port >= 15 && port < 26) ||
 	       (larb == 13 && port < 9) ||
-	       ((larb == 16 || larb == 17) && port < 17);
+	       ((larb == 16 || larb == 17) && port < 17) ||
+	       (larb == 20 && port >= 4 && port <= 5);
+}
+
+static bool cannon_ccu_port(u32 id)
+{
+	return id == (22 << 5) || id == (23 << 5);
 }
 
 static int cannon_dma_probe(struct platform_device *pdev)
@@ -138,11 +144,29 @@ static int cannon_dma_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct iommu_domain *domain = iommu_get_domain_for_dev(dev);
 	struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
-	unsigned int i, larb;
+	unsigned int i, larb, legacy_larb;
+	bool ccu = of_device_is_compatible(dev->of_node, "xiaomi,cannon-ccu-dma");
 	int ret;
 
 	if (!domain || !fwspec || !fwspec->num_ids)
 		return -EPROBE_DEFER;
+	if (ccu) {
+		u32 expected, dom_id;
+		u64 start;
+		if (of_property_read_u32(dev->of_node, "xiaomi,legacy-larb", &legacy_larb) ||
+		    legacy_larb < 22 || legacy_larb > 23)
+			return -EINVAL;
+		dom_id = legacy_larb - 19;
+		expected = dom_id == 3 ? 0x301a9 : 0x401c4;
+		start = dom_id == 3 ? 0x240000000ULL : 0x244000000ULL;
+		if ((domain->type != IOMMU_DOMAIN_DMA && domain->type != IOMMU_DOMAIN_DMA_FQ) ||
+		    domain->geometry.aperture_start != start ||
+		    domain->geometry.aperture_end != start + SZ_64M - 1 ||
+		    fwspec->num_ids != 2 || fwspec->ids[0] != expected ||
+		    fwspec->ids[1] != expected + 1)
+			return dev_err_probe(dev, -EINVAL, "Unexpected CCU DMA domain/streams\n");
+		larb = legacy_larb;
+	} else {
 	if ((domain->type != IOMMU_DOMAIN_DMA && domain->type != IOMMU_DOMAIN_DMA_FQ) ||
 	    domain->geometry.aperture_start != 0x200000000ULL ||
 	    domain->geometry.aperture_end != 0x2ffffffffULL)
@@ -153,8 +177,9 @@ static int cannon_dma_probe(struct platform_device *pdev)
 		    !cannon_camera_port(fwspec->ids[i] & 0xffff) ||
 		    ((fwspec->ids[i] & 0xffff) >> 5) != larb)
 			return dev_err_probe(dev, -EINVAL, "Unexpected camera IOMMU port\n");
-	if (fwspec->num_ids != (larb == 2 ? 4 : larb == 9 ? 26 : larb == 11 ? 11 : larb == 13 ? 9 : 17))
+	if (fwspec->num_ids != (larb == 2 ? 4 : larb == 9 ? 26 : larb == 11 ? 11 : larb == 13 ? 9 : larb == 20 ? 2 : 17))
 		return dev_err_probe(dev, -EINVAL, "Incomplete camera IOMMU ports\n");
+	}
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(34));
 	if (ret)
 		return ret;
@@ -206,7 +231,8 @@ static struct attribute *cannon_dma_attrs[] = { &dev_attr_mapping_state.attr, NU
 ATTRIBUTE_GROUPS(cannon_dma);
 
 static const struct of_device_id cannon_dma_match[] = {
-	{ .compatible = "xiaomi,cannon-camera-dma" }, {}
+	{ .compatible = "xiaomi,cannon-camera-dma" },
+	{ .compatible = "xiaomi,cannon-ccu-dma" }, {}
 };
 MODULE_DEVICE_TABLE(of, cannon_dma_match);
 static struct platform_driver cannon_dma_driver = {
@@ -254,8 +280,11 @@ static int cannon_map_camera(struct cannon_debug *entry, u32 port)
 			goto unmap;
 		length += sg_dma_len(sg);
 	}
-	if (length < entry->buffer->size || base < 0x200000000ULL ||
-	    base > 0x2ffffffffULL || length > 0x300000000ULL - base)
+	domain = iommu_get_domain_for_dev(dma_dev);
+	if (!domain || length < entry->buffer->size ||
+	    base < domain->geometry.aperture_start ||
+	    base > domain->geometry.aperture_end ||
+	    length - 1 > domain->geometry.aperture_end - base)
 		goto unmap;
 	/* Verify the endpoints against the real translation table before
 	 * exposing any address to the old HAL. No physical address fallback.
@@ -302,10 +331,19 @@ static long custom_iova(struct cannon_client *client, void __user *payload, bool
 	if (get_user(id, (s32 __user *)input) ||
 	    copy_from_user(params, input + (compat ? 4 : 8), sizeof(params)))
 		return -EFAULT;
-	if (!cannon_camera_port(params[0]) || params[1] || params[2] ||
-	    params[3] || params[4]) {
-		pr_info_ratelimited("cannon-ion: unsupported IOVA port=%#x security=%u coherent=%u range=%#x..%#x\n",
-				    params[0], params[1], params[2], params[3], params[4]);
+	if ((!cannon_camera_port(params[0]) && !cannon_ccu_port(params[0])) ||
+	    params[1] || params[2] > (cannon_ccu_port(params[0]) ? 1 : 0)) {
+		pr_info_ratelimited("cannon-ion: rejected IOVA port=%#x sec=%u coherent=%u range=%#x..%#x\n",
+			params[0], params[1], params[2], params[3], params[4]);
+		return -EOPNOTSUPP;
+	}
+	/* The old CCU allocator requests one of two 64 MiB windows. */
+	if (cannon_ccu_port(params[0])) {
+		u32 start = params[0] == (22 << 5) ? 0x40000000 : 0x44000000;
+		if ((params[3] || params[4]) &&
+		    (params[3] != start || params[4] != start + SZ_64M - 1))
+			return -ERANGE;
+	} else if (params[3] || params[4]) {
 		return -EOPNOTSUPP;
 	}
 	handle = idr_find(&client->handles, id);
@@ -320,8 +358,11 @@ static long custom_iova(struct cannon_client *client, void __user *payload, bool
 		goto out;
 	}
 	ret = cannon_map_camera(entry, params[0]);
-	if (ret)
+	if (ret) {
+		pr_info_ratelimited("cannon-ion: IOVA map failed port=%#x ret=%ld size=%zu\n",
+			params[0], ret, handle->buffer->size);
 		goto out;
+	}
 	iova = entry->iova;
 	length = entry->buffer->size;
 out:
