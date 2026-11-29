@@ -3,9 +3,10 @@
 # Kernel and modules must have been built successfully by build-cannon.sh.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-OUT=${OUT:-$ROOT/out-cannon}
+OUT=${OUT:-$ROOT/out-cannon-6.18}
+MO=${MO:-$OUT/device-modules}
 DTB=${DTB:-$OUT/cannon.dtb}
-LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-13/bin}
+LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-19/bin}
 test "$#" -eq 2 || { echo "Usage: $0 stock-boot.img output.img" >&2; exit 2; }
 python3 "$ROOT/cannon/check_config.py" "$OUT/.config"
 python3 "$ROOT/cannon/test_boot.py"
@@ -14,7 +15,7 @@ python3 "$ROOT/cannon/verify_dt.py" "$DTB" \
 # Every packaging run starts with an empty staging directory. Retained for audit.
 STAGE=$(mktemp -d "$OUT/modules-stage.XXXXXXXX")
 python3 "$ROOT/cannon/stage_modules.py" "$OUT" \
-    "$ROOT/kernel_device_modules-6.12" "$STAGE" --strip "$LLVM_BIN/llvm-strip" \
+    "$MO" "$STAGE" --strip "$LLVM_BIN/llvm-strip" \
     --root phy-mtk-tphy --root mtu3 --root spi-mt65xx
 wdt_args=()
 case "${WATCHDOG_TEST:-0}" in

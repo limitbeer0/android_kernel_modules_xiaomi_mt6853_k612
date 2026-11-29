@@ -1,4 +1,36 @@
-# kernel_xiaomi_mt6895-6.12
+# 小米 Cannon / MT6853 · Linux 6.18
+
+此分支将 Cannon 模块移植至 Android 17 的 Android Common Kernel 6.18.33。源码目录 `kernel_device_modules-6.12/` 沿用厂商布局。Cannon 的构建入口是 `build-cannon.sh`，历史 Xaga/MT6895 构建入口是 `build.sh`。
+
+## 构建 Cannon
+
+在 Linux 主机安装 GNU make、Clang/LLD/LLVM 19、flex、bison、bc、libelf 和 OpenSSL 开发包、dtc、Python 3、curl 和 Git。以下命令在本仓库根目录执行。单独准备配套 common 树，应用本分支的板级补丁，并校验从既有 Cannon 内核取出的三个固件。
+
+```bash
+set -e
+ROOT=$PWD
+export K="$ROOT/../common-6.18"
+git init "$K"
+git -C "$K" fetch --depth=1 https://android.googlesource.com/kernel/common 76bdb627cab87dfa1d901810e22ee7fae6d3dc89
+git -C "$K" checkout --detach FETCH_HEAD
+git -C "$K" apply "$ROOT/cannon/patches/android17-6.18.patch"
+mkdir -p "$K/firmware"
+(
+    cd "$K/firmware"
+    while read -r hash file; do
+        curl -fLSs --retry 3 -o "$file" \
+            "https://raw.githubusercontent.com/limitbeer0/android_kernel_xiaomi_mt6853_k612/29716eae5d03e771d955c3cf13df09d5416c99aa/firmware/$file"
+    done < "$ROOT/cannon/firmware-6.18.sha256"
+    sha256sum -c "$ROOT/cannon/firmware-6.18.sha256"
+)
+export LLVM_BIN=/usr/lib/llvm-19/bin
+bash build-cannon.sh all
+```
+
+分步构建依次运行 `config`、`kernel`、`modules`、`loader`、`dtb`。默认内核输出在 `out-cannon-6.18/`，板级模块在该目录的 `device-modules/`。可通过 `OUT`、`MO` 和 `JOBS` 指定输出目录与并行度。打包工具还需要 kmod、与设备匹配的原厂 boot 和 dtbo。6.18 的真机启动和外设功能待验证。
+
+## Xaga / MT6895 的 6.12 历史记录
+
 
 > 移植状态总览见 [STATUS.md](STATUS.md)（基准 commit `30c80ea`，2026-08-13，已推送 origin/main；历史经 rebase，旧 hash 见 STATUS.md §9）
 > **真机进度（2026-08-13）**: 显示链路根因（PWM0/SPR0 compatible）闭环后，**编译产物可进入 recovery 且显示正常**（开机过程 LK→内核早期会花屏，进 recovery 后正常，仅描述未修复）。**进系统（正常 Android boot）需要 blob 支持**——本仓库只含内核 + GPL 模块源码，完整系统还需小米/MTK 专有 blob（TEE/gz/mcupm/sspm 固件、vendor 分区专有二进制等），详见 STATUS.md §6.7/§6.8/§10

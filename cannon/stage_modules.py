@@ -21,7 +21,7 @@ def main():
     parser.add_argument("kernel_out", type=Path)
     parser.add_argument("module_tree", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--strip", default="llvm-strip-13")
+    parser.add_argument("--strip", default="llvm-strip")
     parser.add_argument("--root", action="append", default=[],
                         help="additional current-build module to load (for common device drivers)")
     args = parser.parse_args()

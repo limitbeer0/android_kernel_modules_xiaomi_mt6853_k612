@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Incremental Clang 13 build. Never cleans sources, installs tools or flashes.
+# Build Cannon against the Android 17 / Linux 6.18 common kernel.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-K=${K:-$ROOT/../android_kernel_xiaomi_mt6853_k612}
-M=$ROOT/kernel_device_modules-6.12
-OUT=${OUT:-$ROOT/out-cannon}
-LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-13/bin}
+K=${K:-$ROOT/../common-6.18}
+M=$ROOT/kernel_device_modules-6.12  # Vendor source directory, shared with Xaga.
+OUT=$(realpath -m "${OUT:-$ROOT/out-cannon-6.18}")
+MO=$(realpath -m "${MO:-$OUT/device-modules}")
+LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-19/bin}
 JOBS=${JOBS:-8}
 export PATH="$LLVM_BIN:$PATH"
 export KCONFIG_EXT_PREFIX="$M/"
 export KBUILD_BUILD_USER=cannon KBUILD_BUILD_HOST=bringup
+case "${1:-all}" in
+    config|kernel|modules|all)
+        K=$(realpath -- "$K") || exit 1
+        version=$(make -s --no-print-directory -C "$K" kernelversion)
+        case "$version" in
+            6.18.*) ;;
+            *) echo "Cannon needs an Android common 6.18.x tree; found $version in $K" >&2; exit 1 ;;
+        esac ;;
+esac
 mkdir -p "$OUT"
 for tool in clang ld.lld llvm-ar llvm-nm llvm-objcopy llvm-strip; do
     test -x "$LLVM_BIN/$tool" || { echo "Missing $LLVM_BIN/$tool" >&2; exit 1; }
@@ -39,27 +49,27 @@ build_fscrypt_probe() {
         -fuse-ld=lld -static -O2 -Wall -Wextra -Werror \
         "$ROOT/cannon/fscrypt_probe.c" -o "$OUT/cannon-fscrypt-probe"
 }
-build_adbroot() {
-    python3 "$ROOT/cannon/build_adbroot.py" "$OUT" "$K" --llvm "$LLVM_BIN"
+build_kernel() {
+    (cd "$K/firmware" && sha256sum -c "$ROOT/cannon/firmware-6.18.sha256")
+    make "${args[@]}" -j"$JOBS" Image.gz modules
+}
+build_modules() {
+    make "${args[@]}" -j"$JOBS" modules_prepare
+    make "${args[@]}" -j"$JOBS" M="$M" MO="$MO" DEVICE_MODULES_PATH="$M" \
+        MTK_PLATFORM=mt6853 modules
 }
 case "${1:-all}" in
     config) configure ;;
     loader) build_loader ;;
     dtb) build_dtb ;;
     fscrypt-probe) build_fscrypt_probe ;;
-    adbroot) build_adbroot ;;
-    kernel) build_adbroot; make "${args[@]}" -j"$JOBS" Image.gz modules ;;
-    modules)
-        make "${args[@]}" -j"$JOBS" modules_prepare
-        make "${args[@]}" -j"$JOBS" M="$M" DEVICE_MODULES_PATH="$M" \
-            MTK_PLATFORM=mt6853 modules ;;
+    kernel) build_kernel ;;
+    modules) build_modules ;;
     all)
         configure
-        build_adbroot
-        make "${args[@]}" -j"$JOBS" Image.gz modules
-        make "${args[@]}" -j"$JOBS" M="$M" DEVICE_MODULES_PATH="$M" \
-            MTK_PLATFORM=mt6853 modules
+        build_kernel
+        build_modules
         build_loader
         build_dtb ;;
-    *) echo "Usage: $0 {config|kernel|modules|loader|dtb|fscrypt-probe|adbroot|all}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {config|kernel|modules|loader|dtb|fscrypt-probe|all}" >&2; exit 2 ;;
 esac

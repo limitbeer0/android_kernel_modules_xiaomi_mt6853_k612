@@ -1,0 +1,556 @@
+diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
+index 0e8dd82aa84ed1ddb332932f142d58a89b14d615..8c20a8bf8bda5deee8d4bf559e11d149cd8e8d2c 100644
+--- a/drivers/clk/mediatek/Kconfig
++++ b/drivers/clk/mediatek/Kconfig
+@@ -4,6 +4,9 @@
+ #
+ menu "Clock driver for MediaTek SoC"
+ 	depends on ARCH_MEDIATEK || COMPILE_TEST
++	# Cannon uses the paired device-module clock core; exporting both cores
++	# would duplicate mtk_alloc_clk_data and the registration helpers.
++	depends on !CANNON_BRINGUP
+ 
+ config COMMON_CLK_MEDIATEK
+ 	tristate
+diff --git a/drivers/leds/trigger/ledtrig-transient.c b/drivers/leds/trigger/ledtrig-transient.c
+index 20f1351464b106f062612293979b08453c49e37b..faca63bbaeade7b3d6b263f789af743b2a0d65f8 100644
+--- a/drivers/leds/trigger/ledtrig-transient.c
++++ b/drivers/leds/trigger/ledtrig-transient.c
+@@ -18,6 +18,8 @@
+ #include <linux/slab.h>
+ #include <linux/timer.h>
+ #include <linux/leds.h>
++#include <linux/of.h>
++#include <linux/string.h>
+ #include "../leds.h"
+ 
+ struct transient_trig_data {
+@@ -167,6 +169,13 @@ static int transient_trig_activate(struct led_classdev *led_cdev)
+ 	tdata = kzalloc(sizeof(struct transient_trig_data), GFP_KERNEL);
+ 	if (!tdata)
+ 		return -ENOMEM;
++	/* Cannon's stock vibrator HAL writes duration/activate only. Its
++	 * pulse must turn the motor on, then restore the idle off state.
++	 */
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++	    of_machine_is_compatible("xiaomi,cannon") &&
++	    !strcmp(led_cdev->name, "vibrator"))
++		tdata->state = LED_FULL;
+ 
+ 	led_set_trigger_data(led_cdev, tdata);
+ 	tdata->led_cdev = led_cdev;
+diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
+index f6504e0ecd1a7e7abb4d5744c4dc189539948aa7..8e36cc91b686c47094d2377d59e57b27b6465f12 100644
+--- a/drivers/phy/mediatek/phy-mtk-tphy.c
++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
+@@ -90,6 +90,7 @@
+ #define P2C_RG_SIF_U2PLL_FORCE_ON	BIT(24)
+ 
+ #define U3P_U2PHYDTM0		0x068
++#define P2C_RG_UART_MODE		GENMASK(31, 30)
+ #define P2C_FORCE_UART_EN		BIT(26)
+ #define P2C_FORCE_DATAIN		BIT(23)
+ #define P2C_FORCE_DM_PULLDOWN		BIT(21)
+@@ -110,6 +111,9 @@
+ 		P2C_RG_DPPULLDOWN | P2C_RG_TERMSEL)
+ 
+ #define U3P_U2PHYDTM1		0x06C
++#define P2C_FORCE_VBUSVALID		BIT(13)
++#define P2C_FORCE_SESSEND		BIT(12)
++#define P2C_FORCE_AVALID		BIT(10)
+ #define P2C_RG_UART_EN			BIT(16)
+ #define P2C_FORCE_IDDIG		BIT(9)
+ #define P2C_RG_VBUSVALID		BIT(5)
+@@ -861,6 +865,17 @@ static void u2_phy_instance_init(struct mtk_tphy *tphy,
+ 	/* Workaround only for mt8195, HW fix it for others (V3) */
+ 	u2_phy_pll_26m_set(tphy, instance);
+ 
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++	    of_device_is_compatible(tphy->dev->of_node, "xiaomi,cannon-tphy")) {
++		/* Match the running MT6853 phy_init_soc: UART mode off,
++		 * DP/DM 100K pulls off, and software-owned session inputs. */
++		mtk_phy_clear_bits(com + U3P_U2PHYDTM0, P2C_RG_UART_MODE);
++		mtk_phy_update_bits(com + U3P_U2PHYACR4,
++				    BIT(18) | BIT(17) | BIT(16), BIT(18));
++		mtk_phy_set_bits(com + U3P_U2PHYDTM1,
++				 P2C_FORCE_VBUSVALID | P2C_FORCE_AVALID | P2C_FORCE_SESSEND);
++	}
++
+ 	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
+ }
+ 
+@@ -878,6 +893,18 @@ static void u2_phy_instance_power_on(struct mtk_tphy *tphy,
+ 
+ 	mtk_phy_clear_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
+ 
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++	    of_device_is_compatible(tphy->dev->of_node, "xiaomi,cannon-tphy")) {
++		/* MT6853's working 4.14 recover path keeps the comparator off
++		 * while driving VBUSVALID/AVALID/SESSEND in software. */
++		mtk_phy_clear_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
++		mtk_phy_set_bits(com + U3P_U2PHYDTM1,
++				 P2C_FORCE_VBUSVALID | P2C_FORCE_AVALID | P2C_FORCE_SESSEND);
++		dev_notice(tphy->dev, "cannon USB2 DTM0=%#x DTM1=%#x ACR4=%#x ACR6=%#x\n",
++			   readl(com + U3P_U2PHYDTM0), readl(com + U3P_U2PHYDTM1),
++			   readl(com + U3P_U2PHYACR4), readl(com + U3P_USBPHYACR6));
++	}
++
+ 	if (tphy->pdata->avoid_rx_sen_degradation && index) {
+ 		mtk_phy_set_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
+ 
+diff --git a/drivers/pinctrl/mediatek/Kconfig b/drivers/pinctrl/mediatek/Kconfig
+index cd69fd66a036d76602efccb8ad7f4164b4c02833..54099908f73dcfdb1417109ce6f496c070499946 100644
+--- a/drivers/pinctrl/mediatek/Kconfig
++++ b/drivers/pinctrl/mediatek/Kconfig
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ menu "MediaTek pinctrl drivers"
+ 	depends on ARCH_MEDIATEK || ARCH_AIROHA || RALINK || COMPILE_TEST
++	# Cannon supplies Paris, common-v2, and EINT in its module tree.
++	depends on !CANNON_BRINGUP
+ 
+ config EINT_MTK
+ 	tristate "MediaTek External Interrupt Support"
+diff --git a/drivers/usb/gadget/udc/core.c b/drivers/usb/gadget/udc/core.c
+index 8dbe79bdc0f9c5fbf474478d8befec8baa45f06f..8add3adc01a1d79271c631bc55cd3773475d0354 100644
+--- a/drivers/usb/gadget/udc/core.c
++++ b/drivers/usb/gadget/udc/core.c
+@@ -17,6 +17,7 @@
+ #include <linux/dma-mapping.h>
+ #include <linux/sched/task_stack.h>
+ #include <linux/workqueue.h>
++#include <linux/of.h>
+ 
+ #include <linux/usb/ch9.h>
+ #include <linux/usb/gadget.h>
+@@ -1402,7 +1403,14 @@ int usb_add_gadget(struct usb_gadget *gadget)
+ 	udc->dev.class = &udc_class;
+ 	udc->dev.groups = usb_udc_attr_groups;
+ 	udc->dev.parent = gadget->dev.parent;
++	/* The MT6853 phone driver in 4.14 renamed its platform device to
++	 * musb-hdrc. Keep the vendor init/configfs ABI for this board without
++	 * renaming an already-registered platform device in the new driver.
++	 */
+ 	ret = dev_set_name(&udc->dev, "%s",
++			IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++			of_device_is_compatible(gadget->dev.parent->of_node,
++					"xiaomi,cannon-mtu3") ? "musb-hdrc" :
+ 			kobject_name(&gadget->dev.parent->kobj));
+ 	if (ret)
+ 		goto err_put_udc;
+diff --git a/drivers/usb/mtu3/mtu3_core.c b/drivers/usb/mtu3/mtu3_core.c
+index a3a6282893d091aaa90eebd984342ddbc234d324..ce76737e1c1d22bb0f20fa849a0fe4e4e0709f02 100644
+--- a/drivers/usb/mtu3/mtu3_core.c
++++ b/drivers/usb/mtu3/mtu3_core.c
+@@ -110,6 +110,17 @@ static int mtu3_device_enable(struct mtu3 *mtu)
+ 		(SSUSB_U2_PORT_DIS | SSUSB_U2_PORT_PDN |
+ 		SSUSB_U2_PORT_HOST_SEL));
+ 
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++	    of_device_is_compatible(mtu->dev->of_node, "xiaomi,cannon-mtu3") &&
++	    mtu->ssusb->dr_mode == USB_DR_MODE_PERIPHERAL) {
++		/* The old MT6853 role switch drives IDDIG in IPPC as well as
++		 * the PHY. The upstream gadget-only build has no DRD worker. */
++		mtu3_setbits(ibase, SSUSB_U2_CTRL(0),
++			     SSUSB_U2_PORT_FORCE_IDDIG | SSUSB_U2_PORT_RG_IDDIG);
++		dev_notice(mtu->dev, "cannon peripheral IPPC U2_CTRL=%#x\n",
++			   mtu3_readl(ibase, SSUSB_U2_CTRL(0)));
++	}
++
+ 	if (mtu->ssusb->dr_mode == USB_DR_MODE_OTG) {
+ 		mtu3_setbits(ibase, SSUSB_U2_CTRL(0), SSUSB_U2_PORT_OTG_SEL);
+ 		if (mtu->u3_capable)
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 7b5a431acb56571ec9c376065a16e2f56f3a8a89..9b089d0254d9d4a1b94491ed64055929217f275e 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -81,6 +81,15 @@ static int ssusb_phy_init(struct ssusb_mtk *ssusb)
+ 		ret = phy_init(ssusb->phys[i]);
+ 		if (ret)
+ 			goto exit_phy;
++		if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
++		    of_device_is_compatible(ssusb->dev->of_node, "xiaomi,cannon-mtu3") &&
++		    ssusb->dr_mode == USB_DR_MODE_PERIPHERAL) {
++			ret = phy_set_mode(ssusb->phys[i], PHY_MODE_USB_DEVICE);
++			if (ret) {
++				phy_exit(ssusb->phys[i]);
++				goto exit_phy;
++			}
++		}
+ 	}
+ 	return 0;
+ 
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index 91d110646e16f7c11b3bf156c2b503b238cf8c9e..ac8daf4955c7a8f8f88266f6b5e0a41d599c948e 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -31,6 +31,8 @@
+ #include <linux/types.h>
+ #include <linux/watchdog.h>
+ #include <linux/interrupt.h>
++#include <linux/workqueue.h>
++#include <linux/panic_notifier.h>
+ 
+ #define WDT_MAX_TIMEOUT		31
+ #define WDT_MIN_TIMEOUT		2
+@@ -69,6 +71,18 @@
+ static bool nowayout = WATCHDOG_NOWAYOUT;
+ static unsigned int timeout;
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++/* Diagnostic only: finite 90s/600s/1800s windows, never an unlimited keepalive. */
++static unsigned int cannon_budget;
++module_param(cannon_budget, uint, 0);
++static bool cannon_panic_recovery;
++module_param(cannon_panic_recovery, bool, 0);
++
++/* MT6853 vendor reboot ABI, also used by the working 4.14 watchdog. */
++#define CANNON_WDT_NONRST_REG2	0x24
++#define CANNON_WDT_RECOVERY	BIT(1)
++#endif
++
+ struct mtk_wdt_dev {
+ 	struct watchdog_device wdt_dev;
+ 	void __iomem *wdt_base;
+@@ -77,6 +91,12 @@ struct mtk_wdt_dev {
+ 	bool disable_wdt_extrst;
+ 	bool reset_by_toprgu;
+ 	bool has_swsysrst_en;
++#ifdef CONFIG_CANNON_BRINGUP
++	struct delayed_work cannon_ping_work;
++	unsigned int cannon_pings_left;
++	bool cannon_budget_started;
++	struct notifier_block cannon_panic_nb;
++#endif
+ };
+ 
+ struct mtk_wdt_data {
+@@ -257,6 +277,70 @@ static int mtk_wdt_ping(struct watchdog_device *wdt_dev)
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++static int cannon_panic_to_recovery(struct notifier_block *nb,
++				    unsigned long event, void *message)
++{
++	struct mtk_wdt_dev *data = container_of(nb, struct mtk_wdt_dev,
++					      cannon_panic_nb);
++	u32 reg;
++
++	/* Panic context: no storage, allocation or sleeping locks. The following
++	 * warm reset retains NONRST_REG2 for the stock bootloader to consume.
++	 */
++	reg = readl(data->wdt_base + CANNON_WDT_NONRST_REG2);
++	writel(reg | CANNON_WDT_RECOVERY,
++	       data->wdt_base + CANNON_WDT_NONRST_REG2);
++	reg = readl(data->wdt_base + CANNON_WDT_NONRST_REG2);
++	pr_emerg("cannon-wdt: panic recovery request NONRST_REG2=%#x\n", reg);
++	return NOTIFY_DONE;
++}
++
++static void cannon_panic_unregister(void *argument)
++{
++	struct mtk_wdt_dev *data = argument;
++
++	atomic_notifier_chain_unregister(&panic_notifier_list, &data->cannon_panic_nb);
++}
++
++static void cannon_budget_ping(struct work_struct *work)
++{
++	struct mtk_wdt_dev *data = container_of(to_delayed_work(work),
++					      struct mtk_wdt_dev, cannon_ping_work);
++
++	if (!(readl(data->wdt_base + WDT_MODE) & WDT_MODE_EN) ||
++	    !data->cannon_pings_left)
++		return;
++	mtk_wdt_ping(&data->wdt_dev);
++	data->cannon_pings_left--;
++	pr_notice("cannon-wdt: bounded kernel keepalive, %u remaining\n",
++		  data->cannon_pings_left);
++	if (data->cannon_pings_left)
++		schedule_delayed_work(&data->cannon_ping_work, 20 * HZ);
++}
++
++static void cannon_budget_cancel(void *argument)
++{
++	struct mtk_wdt_dev *data = argument;
++
++	cancel_delayed_work_sync(&data->cannon_ping_work);
++}
++
++static void cannon_budget_start(struct watchdog_device *wdt_dev)
++{
++	struct mtk_wdt_dev *data = watchdog_get_drvdata(wdt_dev);
++
++	if ((cannon_budget != 90 && cannon_budget != 600 && cannon_budget != 1800) || data->cannon_budget_started ||
++	    !of_machine_is_compatible("xiaomi,cannon"))
++		return;
++	data->cannon_budget_started = true;
++	data->cannon_pings_left = (cannon_budget - 30) / 20;
++	schedule_delayed_work(&data->cannon_ping_work, 20 * HZ);
++	pr_notice("cannon-wdt: %u kernel keepalives armed, budget=%us hardware timeout=%u\n",
++		  data->cannon_pings_left, cannon_budget, wdt_dev->timeout);
++}
++#endif
++
+ static int mtk_wdt_set_timeout(struct watchdog_device *wdt_dev,
+ 				unsigned int timeout)
+ {
+@@ -282,6 +366,12 @@ static int mtk_wdt_set_timeout(struct watchdog_device *wdt_dev,
+ 
+ 	mtk_wdt_ping(wdt_dev);
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++	/* The bootloader may leave HW_RUNNING set, in which case watchdog
++	 * core opens the device by pinging it and never calls ->start(). */
++	cannon_budget_start(wdt_dev);
++#endif
++
+ 	return 0;
+ }
+ 
+@@ -309,6 +399,10 @@ static int mtk_wdt_stop(struct watchdog_device *wdt_dev)
+ 	reg |= WDT_MODE_KEY;
+ 	iowrite32(reg, wdt_base + WDT_MODE);
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++	cancel_delayed_work(&mtk_wdt->cannon_ping_work);
++#endif
++
+ 	return 0;
+ }
+ 
+@@ -335,6 +429,10 @@ static int mtk_wdt_start(struct watchdog_device *wdt_dev)
+ 	reg |= (WDT_MODE_EN | WDT_MODE_KEY);
+ 	iowrite32(reg, wdt_base + WDT_MODE);
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++	cannon_budget_start(wdt_dev);
++#endif
++
+ 	return 0;
+ }
+ 
+@@ -408,6 +506,13 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, mtk_wdt);
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++	INIT_DELAYED_WORK(&mtk_wdt->cannon_ping_work, cannon_budget_ping);
++	err = devm_add_action_or_reset(dev, cannon_budget_cancel, mtk_wdt);
++	if (err)
++		return err;
++#endif
++
+ 	mtk_wdt->wdt_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(mtk_wdt->wdt_base))
+ 		return PTR_ERR(mtk_wdt->wdt_base);
+@@ -466,6 +571,21 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 	mtk_wdt->reset_by_toprgu =
+ 		of_property_read_bool(dev->of_node, "mediatek,reset-by-toprgu");
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++	if (cannon_panic_recovery && of_machine_is_compatible("xiaomi,cannon")) {
++		mtk_wdt->cannon_panic_nb.notifier_call = cannon_panic_to_recovery;
++		mtk_wdt->cannon_panic_nb.priority = INT_MAX;
++		err = atomic_notifier_chain_register(&panic_notifier_list,
++						   &mtk_wdt->cannon_panic_nb);
++		if (err)
++			return err;
++		err = devm_add_action_or_reset(dev, cannon_panic_unregister, mtk_wdt);
++		if (err)
++			return err;
++		dev_notice(dev, "Cannon panic-to-Recovery notifier enabled\n");
++	}
++#endif
++
+ 	return 0;
+ }
+ 
+diff --git a/fs/crypto/Makefile b/fs/crypto/Makefile
+index 652c7180ec6de942611ff550652548f05c6af666..bac21f6c4dcb59a5f362d5bea5dbdfdef5e8a4a3 100644
+--- a/fs/crypto/Makefile
++++ b/fs/crypto/Makefile
+@@ -11,4 +11,5 @@ fscrypto-y := crypto.o \
+ 	      policy.o
+ 
+ fscrypto-$(CONFIG_BLOCK) += bio.o
++fscrypto-$(CONFIG_CANNON_BRINGUP) += cannon_legacy.o
+ fscrypto-$(CONFIG_FS_ENCRYPTION_INLINE_CRYPT) += inline_crypt.o
+diff --git a/fs/crypto/cannon_legacy.c b/fs/crypto/cannon_legacy.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..feec19ef4c594e33999ca63b9c26fcf088fd0b89
+--- /dev/null
++++ b/fs/crypto/cannon_legacy.c
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Compatibility with the MT6853 4.14 fscrypt v1 inline-encryption format.
++ * keysetup_v1.c used the raw master key for regular-file contents, and
++ * inline_crypt.c used (inode_low32 << 32) | logical_block as the UFS DUN.
++ * Neither difference is represented in the on-disk v1 policy flags.
++ *
++ * Opt in explicitly, and only for the stock GPT userdata partition's F2FS
++ * AES-XTS v1 contents. Filename encryption, other partitions and v2 policies
++ * retain the upstream format. Both inline fallback and software fscrypt need
++ * the same contents key/IV to read existing files correctly.
++ */
++#include <linux/blkdev.h>
++#include <linux/init.h>
++#include <linux/kstrtox.h>
++#include <linux/magic.h>
++
++#include "fscrypt_private.h"
++
++static bool cannon_legacy_v1;
++
++static int __init cannon_legacy_v1_setup(char *value)
++{
++	return kstrtobool(value, &cannon_legacy_v1);
++}
++early_param("cannon.fscrypt_legacy_v1", cannon_legacy_v1_setup);
++
++bool fscrypt_cannon_legacy_v1(const struct fscrypt_inode_info *ci)
++{
++	const struct super_block *sb = ci->ci_inode->i_sb;
++	struct block_device *bdev = sb->s_bdev;
++
++	if (!cannon_legacy_v1 || !S_ISREG(ci->ci_inode->i_mode) ||
++	    sb->s_magic != F2FS_SUPER_MAGIC || !bdev || !bdev->bd_meta_info ||
++	    strcmp((const char *)bdev->bd_meta_info->volname, "userdata") ||
++	    ci->ci_policy.version != FSCRYPT_POLICY_V1 ||
++	    ci->ci_policy.v1.contents_encryption_mode != FSCRYPT_MODE_AES_256_XTS ||
++	    (ci->ci_policy.v1.flags & ~FSCRYPT_POLICY_FLAGS_PAD_MASK) ||
++	    ci->ci_data_unit_bits != 12 || sb->s_blocksize != 4096 ||
++	    bdev_physical_block_size(bdev) != 4096)
++		return false;
++
++	pr_info_once("cannon-fscrypt: legacy v1 userdata contents key and inode/block IV enabled\n");
++	return true;
++}
+diff --git a/fs/crypto/crypto.c b/fs/crypto/crypto.c
+index 07f9cbfe3ea4115b8fcc881ae5154b3c3e898c04..ddb3b78df9a49430268343142470827396761e18 100644
+--- a/fs/crypto/crypto.c
++++ b/fs/crypto/crypto.c
+@@ -93,7 +93,11 @@ void fscrypt_generate_iv(union fscrypt_iv *iv, u64 index,
+ 
+ 	memset(iv, 0, ci->ci_mode->ivsize);
+ 
+-	if (flags & FSCRYPT_POLICY_FLAG_IV_INO_LBLK_64) {
++	if (fscrypt_cannon_legacy_v1(ci)) {
++		index = ((u64)(u32)ci->ci_inode->i_ino << 32) | (u32)index;
++		if (!index)
++			index = ~index;
++	} else if (flags & FSCRYPT_POLICY_FLAG_IV_INO_LBLK_64) {
+ 		WARN_ON_ONCE(index > U32_MAX);
+ 		WARN_ON_ONCE(ci->ci_inode->i_ino > U32_MAX);
+ 		index |= (u64)ci->ci_inode->i_ino << 32;
+diff --git a/fs/crypto/fscrypt_private.h b/fs/crypto/fscrypt_private.h
+index 414fe95c76defd6a63bf921e957db754d68d17dc..da22e39e3d7823a9c38524698fefb67d8900eef3 100644
+--- a/fs/crypto/fscrypt_private.h
++++ b/fs/crypto/fscrypt_private.h
+@@ -374,6 +374,15 @@ union fscrypt_iv {
+ void fscrypt_generate_iv(union fscrypt_iv *iv, u64 index,
+ 			 const struct fscrypt_inode_info *ci);
+ 
++#ifdef CONFIG_CANNON_BRINGUP
++bool fscrypt_cannon_legacy_v1(const struct fscrypt_inode_info *ci);
++#else
++static inline bool fscrypt_cannon_legacy_v1(const struct fscrypt_inode_info *ci)
++{
++	return false;
++}
++#endif
++
+ /*
+  * Return the number of bits used by the maximum file data unit index that is
+  * possible on the given filesystem, using the given log2 data unit size.
+diff --git a/fs/crypto/inline_crypt.c b/fs/crypto/inline_crypt.c
+index 4ce1510860d8ea9db2857ff09d12e663c93b9b5a..bf5491c42ed0e32de0834beabdf4eab3f86716fc 100644
+--- a/fs/crypto/inline_crypt.c
++++ b/fs/crypto/inline_crypt.c
+@@ -39,6 +39,9 @@ static unsigned int fscrypt_get_dun_bytes(const struct fscrypt_inode_info *ci)
+ 	unsigned int flags = fscrypt_policy_flags(&ci->ci_policy);
+ 	int dun_bits;
+ 
++	if (fscrypt_cannon_legacy_v1(ci))
++		return sizeof(__le64);
++
+ 	if (flags & FSCRYPT_POLICY_FLAG_DIRECT_KEY)
+ 		return offsetofend(union fscrypt_iv, nonce);
+ 
+diff --git a/fs/crypto/keysetup_v1.c b/fs/crypto/keysetup_v1.c
+index c4d05168522b0c60be85dc3c6aad53e393d82705..dd45744014f8d6d8b2b3851489f83b103da59449 100644
+--- a/fs/crypto/keysetup_v1.c
++++ b/fs/crypto/keysetup_v1.c
+@@ -262,6 +262,9 @@ static int setup_v1_file_key_derived(struct fscrypt_inode_info *ci,
+ 	u8 *derived_key;
+ 	int err;
+ 
++	if (fscrypt_cannon_legacy_v1(ci))
++		return fscrypt_set_per_file_enc_key(ci, raw_master_key);
++
+ 	/*
+ 	 * This cannot be a stack buffer because it will be passed to the
+ 	 * scatterlist crypto API during derive_key_aes().
+diff --git a/fs/pstore/ram.c b/fs/pstore/ram.c
+index bc68b4de5287db1de49b1eaa925b2d2d4172ea3f..2297d7f7b915dcc3284bff783967aee04c1a603a 100644
+--- a/fs/pstore/ram.c
++++ b/fs/pstore/ram.c
+@@ -786,6 +786,21 @@ static int ramoops_probe(struct platform_device *pdev)
+ 
+ 	dump_mem_sz = cxt->size - cxt->console_size - cxt->ftrace_size
+ 			- cxt->pmsg_size;
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
++		/* The working MTK 4.14 reader has a second console-sized AEE
++		 * area after the console. Keep its offsets so that rebooting
++		 * the old kernel can recover a failed 6.12 boot's console.
++		 * Do not write the AEE shadow area from this kernel.
++		 */
++		if (cxt->console_size > cxt->size / 2 ||
++		    cxt->ftrace_size > cxt->size - 2 * cxt->console_size ||
++		    cxt->pmsg_size > cxt->size - 2 * cxt->console_size -
++						cxt->ftrace_size) {
++			err = -EINVAL;
++			goto fail_out;
++		}
++		dump_mem_sz -= cxt->console_size;
++	}
+ 	err = ramoops_init_przs("dmesg", dev, cxt, &cxt->dprzs, &paddr,
+ 				dump_mem_sz, cxt->record_size,
+ 				&cxt->max_dump_cnt, 0, 0);
+@@ -797,10 +812,14 @@ static int ramoops_probe(struct platform_device *pdev)
+ 	if (err)
+ 		goto fail_init;
+ 
+-	err = ramoops_init_prz("pmsg", dev, cxt, &cxt->mprz, &paddr,
+-				cxt->pmsg_size, 0);
+-	if (err)
+-		goto fail_init;
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
++		paddr += cxt->console_size;
++	} else {
++		err = ramoops_init_prz("pmsg", dev, cxt, &cxt->mprz, &paddr,
++					cxt->pmsg_size, 0);
++		if (err)
++			goto fail_init;
++	}
+ 
+ 	cxt->max_ftrace_cnt = (cxt->flags & RAMOOPS_FLAG_FTRACE_PER_CPU)
+ 				? nr_cpu_ids
+@@ -813,6 +832,15 @@ static int ramoops_probe(struct platform_device *pdev)
+ 	if (err)
+ 		goto fail_init;
+ 
++	if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
++		/* MTK 4.14 places ftrace before pmsg, unlike upstream 6.12. */
++		err = ramoops_init_prz("pmsg", dev, cxt, &cxt->mprz, &paddr,
++					cxt->pmsg_size, 0);
++		if (err)
++			goto fail_init;
++		dev_info(dev, "cannon 4.14-compatible ramoops layout enabled\n");
++	}
++
+ 	cxt->pstore.data = cxt;
+ 	/*
+ 	 * Prepare frontend flags based on which areas are initialized.

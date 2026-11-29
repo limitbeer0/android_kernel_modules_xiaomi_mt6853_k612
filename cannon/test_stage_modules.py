@@ -22,7 +22,8 @@ class StagingTests(unittest.TestCase):
         self.dest = self.base / "stage"
         (self.kernel / "include/config").mkdir(parents=True)
         self.external.mkdir()
-        (self.kernel / "include/config/kernel.release").write_text("6.12.23-test\n")
+        (self.kernel / ".config").write_text("CONFIG_MODULES=y\n")
+        (self.kernel / "include/config/kernel.release").write_text("6.18.33-test\n")
         (self.kernel / "Module.symvers").write_text("test export set\n")
         (self.kernel / "System.map").write_text("test map\n")
         (self.kernel / "modules.builtin").write_text("kernel/builtin.ko\n")
@@ -33,7 +34,7 @@ class StagingTests(unittest.TestCase):
         # Must never be found by a recursive *.ko walk.
         (self.external / "stale.ko").write_bytes(b"wrong old build")
         self.depends = {"consumer": "provider,builtin", "provider": ""}
-        self.version = "6.12.23-test SMP preempt mod_unload aarch64"
+        self.version = "6.18.33-test SMP preempt mod_unload aarch64"
 
     def info(self, *args):
         field, name = args[2], Path(args[3]).stem
