@@ -87,14 +87,14 @@ static inline void mdw_rv_tag_deinit(void)
 static inline void mdw_rv_tag_show(struct seq_file *s)
 {
 }
-void mdw_cmd_trace(struct mdw_cmd *c, uint32_t status)
+static inline void mdw_cmd_trace(struct mdw_cmd *c, uint32_t status)
 {
 }
-void mdw_subcmd_trace(struct mdw_cmd *c, uint32_t sc_idx, uint64_t vsid,
-		uint32_t history_iptime, uint64_t sync_info, uint32_t status);
+static inline void mdw_subcmd_trace(struct mdw_cmd *c, uint32_t sc_idx, uint64_t vsid,
+		uint32_t history_iptime, uint64_t sync_info, uint32_t status)
 {
 }
-void mdw_cmd_deque_trace(struct mdw_cmd *c, uint32_t status)
+static inline void mdw_cmd_deque_trace(struct mdw_cmd *c, uint32_t status)
 {
 }
 #endif

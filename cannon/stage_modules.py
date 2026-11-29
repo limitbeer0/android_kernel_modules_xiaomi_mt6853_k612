@@ -71,6 +71,12 @@ def main():
     # module, when cannon-init has synced and verified the Recovery BCB.
     # Keep the existing functional ordering of clocks, PMIC and UFS intact.
     power_roots = {"cannon_scpsys_core", "mtk_scpsys_mt6853"}
+    # Cannon MT6853 cpufreq provider needs every clock/regulator supplier
+    # resident before cpufreq_register_driver invokes .init on all CPUs.
+    cpufreq_root = "mt6853_cpufreq_port"
+    if cpufreq_root in [key(r) for r in roots]:
+        roots = [r for r in roots if key(r) != cpufreq_root]
+        roots.append("mt6853-cpufreq-port.ko")
     delayed = [name for name in roots if key(name) in power_roots]
     if delayed:
         roots = [name for name in roots if key(name) not in power_roots]

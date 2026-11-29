@@ -60,6 +60,8 @@ int main(void)
 			check(get_iova(ion,a.handle,16<<5,size)==address,"shared DIP/RAWA domain");
 			check(get_iova(ion,a.handle,(13<<5)|6,size)==address,"stable across CAMSV/RAW");
 			check(get_iova(ion,a.handle,17<<5,size)==address,"shared RAWA/RAWB domain");
+			check(get_iova(ion,a.handle,(20<<5)|4,size)==address,"shared RSC read domain");
+			check(get_iova(ion,a.handle,(20<<5)|5,size)==address,"shared RSC write domain");
 			shared=(struct cannon_ion_fd){.handle=a.handle,.fd=-1};
 			check(ioctl(ion,CION_SHARE,&shared)==0,"share");
 			freed.handle=a.handle;
@@ -96,6 +98,28 @@ int main(void)
 			printf("PASS CAM IOVA: heap=%u cached=%u size=%zu address=%#llx\n",
 			       heap,cached,size,(unsigned long long)address);
 		}
+	for (unsigned int larb=22;larb<=23;larb++) {
+		struct cannon_ion_allocation a={.len=8192,.align=4096,.heap_id_mask=1U<<10};
+		struct cannon_ion_handle freed;
+		_Alignas(8) unsigned char p[1024]={0};
+		uint64_t address=0, length=0;
+		uint32_t start=larb==22 ? 0x40000000U : 0x44000000U;
+		check(ioctl(ion,CION_ALLOC,&a)==0,"allocate CCU");
+		put32(p,8);put32(p+8,a.handle);put32(p+16,larb<<5);
+		put32(p+24,1);put32(p+28,start);put32(p+32,start+0x4000000-1);
+		check(custom(ion,p)==0,"CCU reserved range/coherent mapping");
+		memcpy(&address,p+40,8);memcpy(&length,p+48,8);
+		check(address>=0x200000000ULL+start &&
+		      address+8192<=0x200000000ULL+start+0x4000000,"CCU dedicated IOVA");
+		check(length==8192,"CCU length");
+		put32(p+16,(larb==22?23:22)<<5);
+		put32(p+28,0);put32(p+32,0);
+		errno=0;
+		check(custom(ion,p)==-1 && errno==EXDEV,"reject CCU cross-domain reuse");
+		freed.handle=a.handle;
+		check(ioctl(ion,CION_FREE,&freed)==0,"free CCU");
+		printf("PASS CCU: larb=%u address=%#llx\n",larb,(unsigned long long)address);
+	}
 	close(ion);
 	usleep(600000);
 	puts("PASS CAM DMA: domain/length/reuse/import/fd-only lifetime and invalid requests");

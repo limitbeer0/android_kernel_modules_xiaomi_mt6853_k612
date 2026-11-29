@@ -31,9 +31,12 @@ static void mdw_drv_priv_delete(struct kref *ref)
 
 	mutex_lock(&mpriv->mtx);
 	mdw_mem_release_session(mpriv);
-	mpriv->mdev->plat_funcs->delete_session(mpriv);
+	if (mpriv->mdev->plat_funcs->delete_session)
+		mpriv->mdev->plat_funcs->delete_session(mpriv);
 	mdw_dev_session_delete(mpriv);
-	mdw_mem_pool_destroy(&mpriv->cmd_buf_pool);
+	/* Only destroy a pool that was actually created. */
+	if (mpriv->cmd_pool_ready)
+		mdw_mem_pool_destroy(&mpriv->cmd_buf_pool);
 	if (mpriv->mem_allocator) {
 		if (apu_sysmem_delete_allocator(mpriv->mem_allocator)) {
 			mdw_drv_err("session(0x%llx) delete mem allcator failed\n", (uint64_t)mpriv);
@@ -101,29 +104,45 @@ static int mdw_drv_open(struct inode *inode, struct file *filp)
 		atomic_inc(&g_inited);
 	}
 
+	/* Cannon: APU memory backends may still be deferring this early. The
+	 * legacy 1.1 handshake path only needs the session, so keep the file
+	 * usable and let the real allocator/pool come up when it is available. */
 	mpriv->mem_allocator = apu_sysmem_create_allocator((uint64_t)mpriv);
-	if (mpriv->mem_allocator == NULL) {
-		mdw_drv_err("session(0x%llx) create mem allocator failed\n", (uint64_t)mpriv);
-		ret = -ENOMEM;
-		goto free_session;
-	}
+	if (mpriv->mem_allocator == NULL)
+		pr_info("CANNON_TRACE: open without mem allocator (deferred)\n");
 
-	ret = mdw_mem_pool_create(mpriv, &mpriv->cmd_buf_pool,
-		MDW_MEM_TYPE_MAIN, MDW_BUF_TYPE_CMD, MDW_MEM_POOL_CHUNK_SIZE,
-		MDW_DEFAULT_ALIGN, F_MDW_MEM_32BIT);
-	if (ret) {
-		mdw_drv_err("session(0x%llx) create mem pool failed(%d)\n", (uint64_t)mpriv, ret);
-		goto delete_allocator;
+	/* The command buffer pool allocates through mem_allocator, so it can
+	 * only be built when the APU memory backend is actually available. */
+	if (mpriv->mem_allocator) {
+		ret = mdw_mem_pool_create(mpriv, &mpriv->cmd_buf_pool,
+			MDW_MEM_TYPE_MAIN, MDW_BUF_TYPE_CMD,
+			MDW_MEM_POOL_CHUNK_SIZE, MDW_DEFAULT_ALIGN,
+			F_MDW_MEM_32BIT);
+		if (ret) {
+			/* The cmd buffer pool needs real APU memory which may not be
+			 * ready; do not fail open() over it. Clear ret so the legacy
+			 * handshake can proceed. */
+			pr_info("CANNON_TRACE: mem pool failed(%d), continuing\n", ret);
+			memset(&mpriv->cmd_buf_pool, 0, sizeof(mpriv->cmd_buf_pool));
+			ret = 0;
+		} else {
+			mpriv->cmd_pool_ready = true;
+		}
+	} else {
+		pr_info("CANNON_TRACE: skip mem pool (no allocator)\n");
 	}
 
 	mdw_dev_session_create(mpriv);
-	mpriv->mdev->plat_funcs->create_session(mpriv);
+	/* Cannon: ap_plat_drv_v1 leaves create_session/delete_session unset. */
+	if (mpriv->mdev->plat_funcs->create_session)
+		mpriv->mdev->plat_funcs->create_session(mpriv);
 	mdw_flw_debug("mpriv(0x%lx)\n", (unsigned long)mpriv);
 	mdw_trace_end();
 	goto out;
 
 delete_allocator:
-	if (apu_sysmem_delete_allocator(mpriv->mem_allocator))
+	if (mpriv->mem_allocator &&
+	    apu_sysmem_delete_allocator(mpriv->mem_allocator))
 		mdw_drv_err("session(0x%llx) delete mem allcator failed\n", (uint64_t)mpriv);
 free_session:
 	kfree(mpriv);
@@ -163,6 +182,7 @@ static struct miscdevice mdw_misc_dev = {
 static int mdw_platform_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	pr_info("CANNON_TRACE: probe entry\n");
 	struct mdw_device *mdev = NULL;
 	int ret = 0;
 
@@ -345,10 +365,12 @@ int mdw_init(struct apusys_core_info *info)
 
 	g_info = info;
 
-	if (!mdw_pwr_check()) {
-		pr_info("apusys mdw disable\n");
-		return -ENODEV;
-	}
+	/* Cannon: do not fail module load when APU power is still deferring its
+	 * probe during early boot. Register misc/platform/rpmsg unconditionally;
+	 * the real readiness check happens at open() via mdw_dev->inited and the
+	 * platform driver will defer-probe until power is ready. */
+	if (!mdw_pwr_check())
+		pr_info("apusys mdw: power not ready yet; registering deferred\n");
 
 	pr_info("%s register misc...\n", __func__);
 	ret = misc_register(&mdw_misc_dev);

@@ -43,6 +43,15 @@ static void __iomem *dmem_base;
 static void __iomem *pmem_base;
 
 static struct ccu_device_s *ccu_dev;
+/* Keep the boot ramdisk firmware across Android's switch_root. */
+static const struct firmware *ccu_boot_firmware;
+
+static void ccu_release_boot_firmware(void *data)
+{
+	release_firmware(data);
+	ccu_boot_firmware = NULL;
+}
+
 static struct task_struct *enque_task;
 
 static struct mutex cmd_mutex;
@@ -371,6 +380,18 @@ int ccu_init_hw(struct ccu_device_s *device)
 {
 	int ret = 0, n;
 
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && !ccu_boot_firmware) {
+		ret = request_firmware(&ccu_boot_firmware, "lib3a.ccu", device->dev);
+		if (ret)
+			return dev_err_probe(device->dev, ret, "CCU boot firmware\n");
+		ret = devm_add_action_or_reset(device->dev, ccu_release_boot_firmware,
+			(void *)ccu_boot_firmware);
+		if (ret)
+			return ret;
+		dev_info(device->dev, "CCU firmware cached at module probe: %zu bytes\n",
+			ccu_boot_firmware->size);
+	}
+
 	/* init mutex */
 	mutex_init(&cmd_mutex);
 	/* init waitqueue */
@@ -408,14 +429,13 @@ int ccu_init_hw(struct ccu_device_s *device)
 
 #ifdef REQUEST_IRQ_IN_INIT
 	if (devm_request_threaded_irq(device->dev, device->irq_num, NULL,
-		ccu_isr_handler, IRQF_ONESHOT, "ccu", (void *)ccu_dev)) {
+		ccu_isr_handler, IRQF_ONESHOT | IRQF_NO_AUTOEN, "ccu", (void *)ccu_dev)) {
 
 		LOG_ERR("fail to request ccu irq(%d)!\n", device->irq_num);
 		ret = -ENODEV;
 		goto out;
 	}
 
-	disable_irq(device->irq_num);
 	LOG_INF_MUST("request irq %d\n", device->irq_num);
 #endif
 
@@ -539,7 +559,9 @@ int ccu_power(struct ccu_power_s *power)
 	if (power->bON == 1) {
 		/*CCU power on sequence*/
 		/*1. Enable CCU CAMSYS_CG_CON bit12 CCU_CGPDN=0*/
-		ccu_clock_enable();
+		ret = ccu_clock_enable();
+		if (ret)
+			return ret;
 
 		/*0. Set CCU_A_RESET. CCU_HW_RST=1*/
 		/*TSF be affected.*/
@@ -1070,13 +1092,16 @@ int ccu_irq_disable(void)
 
 int ccu_load_bin(struct ccu_device_s *device, enum CCU_BIN_TYPE type)
 {
-	const struct firmware *firmware_p;
+	const struct firmware *firmware_p = ccu_boot_firmware;
+	bool from_boot = !!firmware_p;
 	int ret = 0;
 
-	ret = request_firmware(&firmware_p, "lib3a.ccu", device->dev);
-	if (ret < 0) {
-		LOG_ERR("request_firmware failed: %d\n", ret);
-		goto EXIT;
+	if (!from_boot) {
+		ret = request_firmware(&firmware_p, "lib3a.ccu", device->dev);
+		if (ret < 0) {
+			LOG_ERR("request_firmware failed: %d\n", ret);
+			goto EXIT;
+		}
 	}
 
 	ret = ccu_sanity_check(firmware_p);
@@ -1097,7 +1122,8 @@ int ccu_load_bin(struct ccu_device_s *device, enum CCU_BIN_TYPE type)
 	if (ret < 0)
 		LOG_ERR("load segments failed: %d\n", ret);
 EXIT:
-	release_firmware(firmware_p);
+	if (!from_boot)
+		release_firmware(firmware_p);
 	return ret;
 }
 

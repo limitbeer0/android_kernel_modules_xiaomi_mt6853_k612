@@ -411,6 +411,10 @@ extern u32 mdp_engine_base_count(void);
 #endif				/* __MDP_COMMON_H__ */
 
 #if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+/* Shared by probe validation and per-thread QoS checks. */
+#define CANNON_MDP_THREAD_FIRST 19
+#define CANNON_MDP_THREAD_LAST 20
+#define CANNON_MDP_THREAD_COUNT (CANNON_MDP_THREAD_LAST - CANNON_MDP_THREAD_FIRST + 1)
 int cannon_mdp_qos_ready(void);
 void cannon_mdp_qos_release(void);
 #endif

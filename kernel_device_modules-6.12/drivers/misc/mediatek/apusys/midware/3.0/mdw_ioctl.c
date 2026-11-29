@@ -9,11 +9,16 @@
 #include "mdw_ioctl.h"
 #include "mdw_cmn.h"
 #include "mdw_cmd.h"
+#include "cannon_mdw_compat.h"
 
 long mdw_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	int ret = 0;
 	unsigned int usize = 0, nr = _IOC_NR(cmd);
+	/* Cannon: MIUI libapusys uses legacy 1.1 ioctls (magic 'A', nr 0..16). */
+	if (_IOC_TYPE(cmd) == 'A' && _IOC_NR(cmd) <= 16)
+		return cannon_mdw_compat_ioctl(filp, cmd, arg);
+
 	void *kdata = NULL;
 	struct mdw_fpriv *mpriv = filp->private_data;
 

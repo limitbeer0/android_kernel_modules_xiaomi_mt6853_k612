@@ -789,6 +789,9 @@ static int apu_opp_init(struct apu_dev *ad)
 	ad->threshold_opp = -EINVAL;
 	ad->child_opp_limit = -EINVAL;
 
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
+	    of_property_read_bool(ad->dev->of_node, "xiaomi,cannon-fixed-opp"))
+		goto get_table;
 	/* has regulator dts and can bin/aging/segment */
 	if (ad->user != APUCORE) {
 		ret = _segment_opp(ad);
@@ -821,6 +824,7 @@ static int apu_opp_init(struct apu_dev *ad)
 			goto out;
 	}
 
+get_table:
 	ad->oppt = dev_pm_opp_get_opp_table(ad->dev);
 	if (IS_ERR_OR_NULL(ad->oppt)) {
 		ret = PTR_ERR(ad->oppt);
@@ -829,13 +833,18 @@ static int apu_opp_init(struct apu_dev *ad)
 	}
 
 out:
+	if (ret)
+		dev_pm_opp_of_remove_table(ad->dev);
 	return ret;
 }
 
 static void apu_opp_uninit(struct apu_dev *ad)
 {
-	if (!IS_ERR_OR_NULL(ad->oppt))
+	if (!IS_ERR_OR_NULL(ad->oppt)) {
 		dev_pm_opp_put_opp_table(ad->oppt);
+		ad->oppt = NULL;
+	}
+	dev_pm_opp_of_remove_table(ad->dev);
 }
 
 /**
@@ -875,7 +884,9 @@ static int apu_clk_init(struct apu_dev *ad)
 	ret = of_apu_clk_get(ad->dev, SYSMUX_NODE, &(aclk->sys_mux));
 	if (ret)
 		goto err_topmux;
-	ret = of_apu_clk_get(ad->dev, SYSMUX_PARENT_NODE, &(aclk->sys_mux->parents));
+	ret = 0;
+	if (aclk->sys_mux)
+		ret = of_apu_clk_get(ad->dev, SYSMUX_PARENT_NODE, &aclk->sys_mux->parents);
 	if (ret)
 		goto err_sysmux;
 	ret = of_apu_clk_get(ad->dev, APMIX_PLL_NODE, &(aclk->apmix_pll));
@@ -944,7 +955,8 @@ err_toppll:
 err_apmix_pll:
 	of_apu_clk_put(&(aclk->apmix_pll));
 err_sysmux_parrent:
-	of_apu_clk_put(&(aclk->sys_mux->parents));
+	if (aclk->sys_mux)
+		of_apu_clk_put(&aclk->sys_mux->parents);
 err_sysmux:
 	of_apu_clk_put(&(aclk->sys_mux));
 err_topmux:
@@ -957,34 +969,17 @@ out:
 
 static void apu_clk_uninit(struct apu_dev *ad)
 {
-	struct apu_clk_gp *aclk = NULL;
-	struct apu_clk *dst = NULL;
+	struct apu_clk_gp *clock = ad->aclk;
 
-	aclk = ad->aclk;
-
-	dst = aclk->top_pll;
-	if (!IS_ERR_OR_NULL(dst))
-		of_apu_clk_put(&dst);
-
-	dst = aclk->apmix_pll;
-	if (!IS_ERR_OR_NULL(dst))
-		of_apu_clk_put(&dst);
-
-	if (!IS_ERR_OR_NULL(aclk->sys_mux)) {
-		dst = aclk->sys_mux->parents;
-		if (!IS_ERR_OR_NULL(dst))
-			of_apu_clk_put(&dst);
-		dst = aclk->sys_mux;
-		of_apu_clk_put(&dst);
-	}
-
-	dst = aclk->top_mux;
-	if (!IS_ERR_OR_NULL(dst))
-		of_apu_clk_put(&dst);
-
-	if (!IS_ERR_OR_NULL(aclk->cg))
-		of_apu_cg_put(&(aclk->cg));
-
+	if (IS_ERR_OR_NULL(clock))
+		return;
+	of_apu_clk_put(&clock->top_pll);
+	of_apu_clk_put(&clock->apmix_pll);
+	if (clock->sys_mux)
+		of_apu_clk_put(&clock->sys_mux->parents);
+	of_apu_clk_put(&clock->sys_mux);
+	of_apu_clk_put(&clock->top_mux);
+	of_apu_cg_put(&clock->cg);
 }
 
 static int apu_regulator_init(struct apu_dev *ad)
@@ -1025,7 +1020,7 @@ static int apu_regulator_init(struct apu_dev *ad)
 	dst = ad->argul->rgul_sup;
 	ret = of_apu_regulator_get(ad->dev, dst, volt, def_freq);
 	if (ret)
-		goto out;
+		of_apu_regulator_put(ad->argul->rgul);
 out:
 	return ret;
 }
@@ -1064,7 +1059,11 @@ static int apu_devfreq_init(struct apu_dev *ad, struct devfreq_dev_profile *pf, 
 	}
 
 	err = apu_gov_setup(ad, data);
-
+	if (err) {
+		devm_devfreq_remove_device(ad->dev, ad->df);
+		ad->df = NULL;
+		devm_kfree(ad->dev, pgov_data);
+	}
 out:
 	return err;
 }
@@ -1073,11 +1072,14 @@ static void apu_devfreq_uninit(struct apu_dev *ad)
 {
 	struct apu_gov_data *pgov_data = NULL;
 
+	if (IS_ERR_OR_NULL(ad->df))
+		return;
 	pgov_data = ad->df->data;
 	apu_gov_unsetup(ad);
 	/* remove devfreq device */
 	devm_devfreq_remove_device(ad->dev, ad->df);
 	devm_kfree(ad->dev, pgov_data);
+	ad->df = NULL;
 }
 
 static int apu_misc_init(struct apu_dev *ad)

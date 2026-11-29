@@ -1214,7 +1214,8 @@ static int cannon_mdp_preflight(struct platform_device *pdev)
 			return dev_err_probe(dev, ret, "MDP supplier %s unavailable\n", refs[i]);
 	}
 	count = of_count_phandle_with_args(dev->of_node, "mboxes", "#mbox-cells");
-	if (count != 4)
+	/* Threads 21/22 belong to MSF/MSS; RSC owns 23. */
+	if (count != CANNON_MDP_THREAD_COUNT)
 		return -EINVAL;
 	for (i = 0; i < count; i++) {
 		ret = of_parse_phandle_with_args(dev->of_node, "mboxes", "#mbox-cells", i, &args);
@@ -1224,7 +1225,7 @@ static int cannon_mdp_preflight(struct platform_device *pdev)
 		of_node_put(args.np);
 		if (ret)
 			return ret;
-		if (args.args_count != 3 || args.args[0] != 19 + i)
+		if (args.args_count != 3 || args.args[0] != CANNON_MDP_THREAD_FIRST + i)
 			return -EINVAL;
 	}
 	reg = regulator_get(dev, "mdp-dvfsrc-vcore");
@@ -1348,7 +1349,7 @@ static int cmdq_probe(struct platform_device *pDevice)
 #if IS_ENABLED(CONFIG_CANNON_BRINGUP)
 	cannon_mdp_published = true;
 	cannon_mdp_master = pDevice;
-	dev_info(&pDevice->dev, "Cannon MDP frontend ready: normal GCE19-22, real LARB2/QoS\n");
+	dev_info(&pDevice->dev, "Cannon MDP frontend ready: normal GCE19-20, real LARB2/QoS\n");
 #endif
 
 	CMDQ_LOG("MDP driver probe end\n");

@@ -1884,7 +1884,8 @@ int cannon_mdp_qos_ready(void)
 {
 	int i, thread, slot;
 
-	for (thread = 19; thread <= 22; thread++) {
+	for (thread = CANNON_MDP_THREAD_FIRST;
+	     thread <= CANNON_MDP_THREAD_LAST; thread++) {
 		slot = thread - MDP_THREAD_START;
 		if (slot < 0 || slot >= MDP_TOTAL_THREAD)
 			return -EINVAL;

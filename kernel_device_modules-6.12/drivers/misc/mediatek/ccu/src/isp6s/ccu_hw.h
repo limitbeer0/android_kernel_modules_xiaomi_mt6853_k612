@@ -10,7 +10,10 @@
 #include "ccu_drv.h"
 extern void cam_mtcmos_check(void);
 
-#define CCU_FW_VERIFY    1
+/* Cannon MIUI 14 ships a complete unsigned ELF, with no RSA trailer.
+ * Match its 4.14 CCU loader; retain verification on newer signed platforms.
+ */
+#define CCU_FW_VERIFY    (!IS_ENABLED(CONFIG_CANNON_BRINGUP))
 
 #define SPREG_00_MB_CCU2AP            CCU_INFO00
 #define SPREG_01_MB_AP2CCU            CCU_INFO01

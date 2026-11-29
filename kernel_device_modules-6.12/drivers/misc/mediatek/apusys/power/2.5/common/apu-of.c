@@ -20,110 +20,97 @@
 #include "apu_common.h"
 #include "apu_dbg.h"
 
+static void _apu_buck_clk_put(struct apu_clk **dst)
+{
+	struct apu_clk *clock;
+	int i;
+
+	if (!dst || IS_ERR_OR_NULL(*dst))
+		return;
+	clock = *dst;
+	for (i = 0; i < clock->clk_num; i++)
+		if (!IS_ERR_OR_NULL(clock->clks[i].clk))
+			clk_put(clock->clks[i].clk);
+	kfree(clock->clks);
+	clock->clks = NULL;
+	clock->clk_num = 0;
+	if (clock->mixpll && clock->mixpll->regs) {
+		iounmap(clock->mixpll->regs);
+		clock->mixpll->regs = NULL;
+	}
+	if (clock->dynamic_alloc) {
+		kfree(clock);
+		*dst = NULL;
+	}
+}
+
 static int _apu_apmix_pll_init(struct apu_clk **dst)
 {
-	struct device_node *np;
 	struct device *dev = (*dst)->dev;
+	struct device_node *np;
+	void __iomem *base;
 
-	/* Init APMIXED base address */
+	if (!(*dst)->mixpll)
+		return -EINVAL;
 	np = of_parse_phandle(dev->of_node, "mediatek,apmixed", 0);
-	if (!np) {
-		aprobe_err(dev, "%s has no pll info\n", __func__);
-		return -ENODEV;
-	}
-	(*dst)->mixpll->regs = of_iomap(np, 0) + (*dst)->mixpll->offset;
-
+	if (!np)
+		return -EINVAL;
+	base = of_iomap(np, 0);
+	of_node_put(np);
+	if (!base)
+		return -ENOMEM;
+	(*dst)->mixpll->regs = base + (*dst)->mixpll->offset;
 	return 0;
 }
 
-static int _allocate_clk_bulk(struct apu_clk **dst, const char *id, int count)
+static int _apu_buck_clk_get(struct device *dev, const char *id,
+			   int count, struct apu_clk **dst)
 {
-	/* if passing NULL apu_clk, create it and clean the memory */
-	if (!(*dst)) {
+	struct of_phandle_args spec;
+	struct apu_clk *clock;
+	int i, ret;
+
+	if (!dst || IS_ERR(*dst))
+		return -EINVAL;
+	if (!*dst) {
 		*dst = kzalloc(sizeof(**dst), GFP_KERNEL);
-		if (!(*dst))
+		if (!*dst)
 			return -ENOMEM;
 		(*dst)->dynamic_alloc = 1;
 	}
-
-	(*dst)->clks = kmalloc_array(count, sizeof(struct clk_bulk_data), GFP_KERNEL);
-	if (!((*dst)->clks))
-		return -ENOMEM;
-
-	/* clear clks in apu_clk */
-	memset((*dst)->clks, 0, count * sizeof(struct clk_bulk_data));
-
-	return 0;
-}
-
-static void _free_clk_bulk(struct apu_clk **dst)
-{
-	if ((*dst)->dynamic_alloc)
-		kfree(*dst);
-}
-
-static int _apu_buck_clk_get(struct device *dev,	const char *id,
-			int num_clks, struct apu_clk **dst)
-{
-	struct of_phandle_args clkspec;
-	int index, ret = 0;
-	struct clk *clk = NULL;
-
-	ret = _allocate_clk_bulk(dst, id, num_clks);
-	if (ret)
-		goto err;
-
-	(*dst)->dev = dev;
-	for (index = 0; index < num_clks; index++) {
-		ret = of_parse_phandle_with_args(dev->of_node,
-							id, "#clock-cells", index, &clkspec);
-		if (ret < 0) {
-			/* skip empty (null) phandles */
-			if (ret == -ENOENT)
-				continue;
-			else
-				goto err;
-		}
-		clk = of_clk_get_from_provider(&clkspec);
-		if (IS_ERR(clk)) {
-			if (PTR_ERR(clk) != -EPROBE_DEFER)
-				aclk_err(dev, "[%s] fail get parent clock %d for %pOF\n",
-					__func__, index, dev->of_node);
-			ret = PTR_ERR(clk);
-			goto err;
-		}
-		/* assign clk and consumer's name to array element */
-		(*dst)->clks[index].clk = clk;
-		(*dst)->clks[index].id = __clk_get_name(clk);
-
-		if (!strcmp(id, APMIX_PLL_NODE)) {
-			ret = _apu_apmix_pll_init(dst);
-			if (ret)
-				goto err;
-		}
+	clock = *dst;
+	if (clock->clks)
+		return -EEXIST;
+	/* Static PLL descriptors may start with clk_num=1. Count acquired refs only. */
+	clock->clk_num = 0;
+	clock->clks = kcalloc(count, sizeof(*clock->clks), GFP_KERNEL);
+	if (!clock->clks) {
+		ret = -ENOMEM;
+		goto undo;
 	}
-
-	/* assign clk_num at the end, since put operation will check clk_num */
-	(*dst)->clk_num = num_clks;
-
-	if (apupw_dbg_get_loglvl() >= VERBOSE_LVL)
-		clk_apu_show_clk_info(*dst, false);
+	clock->dev = dev;
+	for (i = 0; i < count; i++) {
+		ret = of_parse_phandle_with_args(dev->of_node, id, "#clock-cells", i, &spec);
+		if (ret)
+			goto undo;
+		clock->clks[i].clk = of_clk_get_from_provider(&spec);
+		of_node_put(spec.np);
+		if (IS_ERR(clock->clks[i].clk)) {
+			ret = PTR_ERR(clock->clks[i].clk);
+			goto undo;
+		}
+		clock->clks[i].id = __clk_get_name(clock->clks[i].clk);
+		clock->clk_num++;
+	}
+	if (!strcmp(id, APMIX_PLL_NODE)) {
+		ret = _apu_apmix_pll_init(dst);
+		if (ret)
+			goto undo;
+	}
 	return 0;
-
-err:
-	_free_clk_bulk(dst);
+undo:
+	_apu_buck_clk_put(dst);
 	return ret;
-}
-
-static void _apu_buck_clk_put(struct apu_clk **dst)
-{
-
-	if (!IS_ERR_OR_NULL((*dst)->clks) && (*dst)->clk_num > 0) {
-		clk_bulk_put_all((*dst)->clk_num, (*dst)->clks);
-		if (!IS_ERR_OR_NULL((*dst)->mixpll) && !((*dst)->mixpll->regs))
-			iounmap((*dst)->mixpll->regs);
-		_free_clk_bulk(dst);
-	}
 }
 
 static bool _apu_is_ancestor_of(struct device_node *test_ancestor,
@@ -144,7 +131,11 @@ int of_apu_clk_get(struct device *dev, const char *id, struct apu_clk **dst)
 {
 	int count = 0, ret = 0;
 
+	if (!of_find_property(dev->of_node, id, NULL))
+		return 0;
 	count = of_count_phandle_with_args(dev->of_node, id, "#clock-cells");
+	if (count <= 0)
+		return count ? count : -EINVAL;
 	if (count > 0) {
 		aclk_info(dev, "[%s] %s has %d clks\n", __func__, id, count);
 		ret = _apu_buck_clk_get(dev, id, count, dst);
@@ -154,7 +145,7 @@ int of_apu_clk_get(struct device *dev, const char *id, struct apu_clk **dst)
 
 void of_apu_clk_put(struct apu_clk **dst)
 {
-	if (!IS_ERR_OR_NULL(*dst))
+	if (dst && !IS_ERR_OR_NULL(*dst))
 		_apu_buck_clk_put(dst);
 }
 
@@ -176,6 +167,10 @@ int of_apu_cg_get(struct device *dev,	struct apu_cgs **dst)
 			aclk_err(dev, "[%s] cannot iomap pa:0x%llx\n",
 					__func__, (*dst)->cgs[idx].phyaddr);
 			ret = -ENOMEM;
+			while (--idx >= 0) {
+				iounmap((*dst)->cgs[idx].regs);
+				(*dst)->cgs[idx].regs = NULL;
+			}
 			break;
 		}
 	}
@@ -188,71 +183,76 @@ void of_apu_cg_put(struct apu_cgs **dst)
 {
 	int idx = 0;
 
-	for (idx = 0; idx < (*dst)->clk_num; idx++)
-		iounmap((*dst)->cgs[idx].regs);
+	if (!dst || IS_ERR_OR_NULL(*dst))
+		return;
+	for (idx = 0; idx < (*dst)->clk_num; idx++) {
+		if ((*dst)->cgs[idx].regs)
+			iounmap((*dst)->cgs[idx].regs);
+		(*dst)->cgs[idx].regs = NULL;
+	}
 }
 
-void of_apu_regulator_put(struct apu_regulator *rgul)
+void of_apu_regulator_put(struct apu_regulator *reg)
 {
-	if (rgul->enabled)
-		regulator_disable(rgul->vdd);
-	regulator_put(rgul->vdd);
+	if (IS_ERR_OR_NULL(reg) || IS_ERR_OR_NULL(reg->vdd))
+		return;
+	if (reg->notifier_registered) {
+		regulator_apu_unregister_notifier(reg->notify_reg, &reg->nb);
+		reg->notifier_registered = false;
+	}
+	if (reg->work_initialized) {
+		cancel_work_sync(&reg->deffer_work);
+		reg->work_initialized = false;
+	}
+	if (reg->enabled)
+		regulator_disable(reg->vdd);
+	reg->enabled = 0;
+	regulator_put(reg->vdd);
+	reg->vdd = NULL;
 }
 
-int of_apu_regulator_get(struct device *dev,
-		struct apu_regulator *rgul, unsigned long def_volt, ulong def_freq)
+int of_apu_regulator_get(struct device *dev, struct apu_regulator *reg,
+			unsigned long def_volt, ulong def_freq)
 {
-	int ret = 0;
+	unsigned long next_freq = def_freq + KHZ, next_volt = def_volt;
+	int ret;
 
-	if (IS_ERR_OR_NULL(rgul))
-		goto out;
-
-	rgul->vdd = regulator_get_optional(dev, rgul->name);
-	if (IS_ERR_OR_NULL(rgul->vdd)) {
-		ret = PTR_ERR(rgul->vdd);
-		aprobe_err(dev, "[%s] %s not get, ret = %d\n",
-			__func__, rgul->name, ret);
-		goto out;
+	if (IS_ERR_OR_NULL(reg))
+		return 0;
+	reg->vdd = regulator_get_optional(dev, reg->name);
+	if (IS_ERR(reg->vdd))
+		return PTR_ERR(reg->vdd);
+	reg->cur_volt = regulator_get_voltage(reg->vdd);
+	if (reg->cur_volt < 0) {
+		ret = reg->cur_volt;
+		goto undo;
 	}
-
-	if (!rgul->def_volt)
-		rgul->def_volt = def_volt;
-	if (!rgul->shut_volt)
-		rgul->shut_volt = def_volt;
-
-	rgul->cur_volt = regulator_get_voltage(rgul->vdd);
-	aprobe_info(dev, "[%s] %s cur/def/shut %dmV/%dmV/%dmV\n",
-		    __func__, rgul->name, TOMV(rgul->cur_volt), TOMV(rgul->def_volt),
-		    TOMV(rgul->shut_volt));
-
-	if (rgul->constrain_band) {
-		if (rgul->constrain_volt)
-			goto out;
-
-		/* get the next above slowest frq in opp and set it as constrain voltage */
-		def_freq += KHZ;
-		ret = apu_get_recommend_freq_volt(dev, &def_freq, &def_volt, 0);
+	if (!reg->def_volt)
+		reg->def_volt = def_volt;
+	if (!reg->shut_volt)
+		reg->shut_volt = def_volt;
+	if (reg->constrain_band && !reg->constrain_volt) {
+		ret = apu_get_recommend_freq_volt(dev, &next_freq, &next_volt, 0);
+		/* A fixed single OPP has no next point; use its actual voltage. */
+		if (ret && dev_pm_opp_get_opp_count(dev) != 1)
+			goto undo;
+		reg->constrain_volt = ret ? def_volt : next_volt;
+	}
+	if (reg->deffer_func) {
+		INIT_WORK(&reg->deffer_work, reg->deffer_func);
+		reg->work_initialized = true;
+	}
+	if (reg->notify_reg) {
+		BLOCKING_INIT_NOTIFIER_HEAD(&reg->notify_reg->nf_head);
+		reg->nb.notifier_call = reg->notify_func;
+		ret = regulator_apu_register_notifier(reg->notify_reg, &reg->nb);
 		if (ret)
-			goto out;
-
-		rgul->constrain_volt = def_volt;
-		aprobe_info(dev, "[%s] %s constrain %dmV\n",
-			    __func__, rgul->name, TOMV(rgul->constrain_volt));
+			goto undo;
+		reg->notifier_registered = true;
 	}
-
-	/* register notification function on the notifier's chain */
-	if (rgul->notify_reg) {
-		BLOCKING_INIT_NOTIFIER_HEAD(&rgul->notify_reg->nf_head);
-		rgul->nb.notifier_call = rgul->notify_func;
-		ret = regulator_apu_register_notifier(rgul->notify_reg, &rgul->nb);
-		if (ret)
-			aprobe_err(dev, "[%s] failed to register notifier on %s, ret %d\n",
-				__func__, rgul->notify_reg->name, ret);
-	}
-	/* initial deffer functino if need */
-	if (*(rgul->deffer_func))
-		INIT_WORK(&rgul->deffer_work, rgul->deffer_func);
-out:
+	return 0;
+undo:
+	of_apu_regulator_put(reg);
 	return ret;
 }
 

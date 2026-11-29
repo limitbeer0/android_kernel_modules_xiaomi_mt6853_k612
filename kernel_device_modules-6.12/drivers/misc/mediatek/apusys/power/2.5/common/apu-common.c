@@ -209,9 +209,10 @@ int apu_add_devfreq(struct apu_dev *ad)
 	if (!IS_ERR(apu_find_device(ad->user))) {
 		apower_warn(ad->dev, "%s: device %s already exist.\n",
 			   __func__, apu_dev_string(ad->user));
-		goto out;
+		return -EEXIST;
 	}
 
+	INIT_LIST_HEAD(&ad->node);
 	spin_lock(&adev_list_lock);
 	list_add(&ad->node, &adev_list);
 	spin_unlock(&adev_list_lock);
@@ -229,13 +230,14 @@ out:
 int apu_del_devfreq(struct apu_dev *del_dev)
 {
 
-	if (IS_ERR(del_dev)) {
+	if (IS_ERR_OR_NULL(del_dev)) {
 		pr_info("%s: Invalid parameters.\n", __func__);
 		return -EINVAL;
 	}
 
 	spin_lock(&adev_list_lock);
-	list_del(&del_dev->node);
+	if (del_dev->node.next && del_dev->node.prev && !list_empty(&del_dev->node))
+		list_del_init(&del_dev->node);
 	spin_unlock(&adev_list_lock);
 
 	return 0;

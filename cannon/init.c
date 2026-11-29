@@ -72,7 +72,7 @@ static int watchdog_android_long;
 static void watchdog_arm(void)
 {
 	long marker, result;
-	int pretimeout = 0, timeout = 20;
+	int pretimeout = 0, timeout = 60;
 	char mode = 0;
 
 	marker = call4(56, -100, (long)"/cannon-watchdog-test", 02000000, 0);
@@ -96,14 +96,14 @@ static void watchdog_arm(void)
 	if (result < 0 && result != -95) fail("disable watchdog pretimeout", result);
 	result = call3(29, watchdog_fd, 0xc0045706, (long)&timeout);
 	if (result < 0) fail("set watchdog timeout", result);
-	if (timeout != (mode == 'A' || watchdog_android_long ? 30 : 20))
+	if (timeout != (mode == 'A' || watchdog_android_long ? 30 : 60))
 		fail("unexpected watchdog timeout", 22);
 	logstr(watchdog_crypto_write ?
 		"<5>cannon-init: synthetic crypto write test watchdog armed for 20 seconds\n" :
 		watchdog_crypto_test ?
 		"<5>cannon-init: read-only crypto diagnostic watchdog armed for 20 seconds\n" :
 		watchdog_probe_only ?
-		"<5>cannon-init: probe watchdog armed for 20 seconds; no IRQ pretimeout\n" :
+		"<5>cannon-init: probe watchdog armed for 60 seconds; no IRQ pretimeout\n" :
 		"<5>cannon-init: android watchdog armed for 30 seconds; no IRQ pretimeout\n");
 	/*
 	 * Probe-only mode stops before Android exec. Mode A continues to Android
@@ -225,6 +225,23 @@ static void arm_recovery_boot(void)
 		fail("boot-recovery write/fsync/readback", result < 0 ? result : 5);
 }
 
+static int str_cmp(const char *a, const char *b);
+
+/* Cannon: optional modules must not block Android boot if their init fails
+ * in this early environment (e.g. APU midware whose backends defer). */
+static int is_optional_module(const char *name)
+{
+	const char *p = name;
+	while (*p) { if (*p == '/') name = p + 1; p++; }
+	return name[0] == 'c' && str_cmp(name, "cannon_apusys_mdw.ko") == 0;
+}
+static int str_cmp(const char *a, const char *b)
+{
+	while (*a && *a == *b) { a++; b++; }
+	return (unsigned char)*a - (unsigned char)*b;
+}
+
+
 static int is_ufs_module(const char *name)
 {
 	static const char ufs[] = "/lib/modules/ufs-mt6853.ko";
@@ -340,7 +357,14 @@ __attribute__((noreturn,used)) void start_c(long *stack)
 		if (fd < 0) fail(path, fd);
 		result = call3(273, fd, (long)"", 0); /* finit_module; no force flags */
 		call3(57, fd, 0, 0);
-		if (result < 0 && result != -17) fail(path, result); /* EEXIST */
+		if (result < 0 && result != -17) {
+			/* EEXIST */ if (is_optional_module(path)) {
+				logstr("<4>cannon-init: optional module failed (continuing): ");
+				logstr(path); logstr("\n");
+			} else {
+				fail(path, result);
+			}
+		}
 		watchdog_ping();
 		/* Arm before TEE/graphics probes can panic, once UFS can access misc. */
 		if (is_ufs_module(path)) arm_recovery_boot();

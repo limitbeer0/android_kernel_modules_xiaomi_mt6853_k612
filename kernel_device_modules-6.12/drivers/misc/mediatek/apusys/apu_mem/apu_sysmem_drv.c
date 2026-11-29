@@ -10,10 +10,12 @@
 #include <linux/types.h>
 #include <linux/dma-direct.h>
 #include <linux/dma-buf.h>
+#include <linux/iommu.h>
 #include <uapi/linux/dma-buf.h>
 #include <linux/list.h>
 #include <linux/hashtable.h>
 #include <mtk_heap.h>
+#include <soc/mediatek/smi.h>
 #include <mtk-smmu-v3.h>
 
 #include "apusys_core.h"
@@ -329,12 +331,30 @@ static struct apu_sysmem_map *apu_sysmem_map(struct apu_sysmem_allocator *alloca
 		goto detach_dbuf;
 	}
 
-	/* get start addr and size */
+	/* A single device VA must describe one contiguous DMA address range. */
 	map->device_iova = sg_dma_address(map->sgt->sgl);
 	for_each_sgtable_dma_sg(map->sgt, sg, i) {
-		if (!sg)
-			break;
+		if (!sg_dma_len(sg) || sg_dma_address(sg) != map->device_iova + map->size) {
+			apu_sysmem_err("non-contiguous DMA map\n");
+			goto unmap_dbuf;
+		}
 		map->size += sg_dma_len(sg);
+	}
+	if (!map->size)
+		goto unmap_dbuf;
+
+	if (of_property_read_bool(map->mem_dev->of_node, "xiaomi,cannon-verify-iova")) {
+		struct iommu_domain *domain = iommu_get_domain_for_dev(map->mem_dev);
+		phys_addr_t expected = sg_phys(map->sgt->sgl);
+		phys_addr_t actual = domain ? iommu_iova_to_phys(domain, map->device_iova) : 0;
+
+		if (!domain || actual != expected || upper_32_bits(map->device_iova) != 3) {
+			apu_sysmem_err("Cannon IOVA verification failed: iova=%llx actual=%pa expected=%pa\n",
+				map->device_iova, &actual, &expected);
+			goto unmap_dbuf;
+		}
+		pr_info("CANNON_TRACE: sysmem verified dev=%s iova=%llx pa=%pa size=%llu\n",
+			dev_name(map->mem_dev), map->device_iova, &actual, map->size);
 	}
 
 	/* map eva by apummu */
@@ -721,6 +741,7 @@ void apu_sysmem_exit(void)
 {
 	apu_sysmem_info("+\n");
 	platform_driver_unregister(&apu_sysmem_driver);
+	apu_sysmem_dbg_destroy();
 
 	g_apusys_core = NULL;
 	apu_sysmem_info("-\n");

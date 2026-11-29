@@ -17,8 +17,14 @@
 
 #endif
 struct CcuMemInfo {
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+	/* Stock 4.14 HAL: fd at offset 0, followed by alignment padding. */
+	int shareFd;
+	unsigned int chksum; /* unused legacy padding */
+#else
 	unsigned int chksum;
 	int shareFd;
+#endif
 	char *va;
 	unsigned int align_mva;
 	unsigned int mva;

@@ -308,3 +308,5 @@
 /include/ "cannon-camera.dtsi"
 
 /include/ "cannon-mdp.dtsi"
+
+/include/ "cannon-apu.dtsi"

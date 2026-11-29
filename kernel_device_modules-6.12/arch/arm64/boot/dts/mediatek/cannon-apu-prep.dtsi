@@ -33,6 +33,7 @@
  cannon_apucore: APUCORE {
   compatible = "mtk6853,apucore";
   status = "disabled";
+  xiaomi,cannon-fixed-opp;
   operating-points-v2 = <&cannon_apu_core_opp>;
   vcore-supply = <&cannon_dvfsrc_vcore>;
   sys-mux = <0x3e 0xaa>;
@@ -42,7 +43,8 @@
   cannon_apuconn: APUCONN {
    compatible = "mtk6853,apucon";
    status = "disabled";
-   operating-points-v2 = <&cannon_apu_conn_opp>;
+   xiaomi,cannon-fixed-opp;
+  operating-points-v2 = <&cannon_apu_conn_opp>;
    vvpu-supply = <0x4c>;
    vsram-supply = <0x9f>;
    sys-mux = <0x3e 0xa5>;
@@ -62,6 +64,7 @@
  cannon_apuvpu: APUVPU {
   compatible = "mtk68x3,apuvpu";
   status = "disabled";
+  xiaomi,cannon-fixed-opp;
   operating-points-v2 = <&cannon_apu_vpu_opp>;
   apmix-pll = <0x54 13>;
   mediatek,apmixed = <0x54>;
@@ -74,7 +77,8 @@
   APUVPU@0 {
    compatible = "mtk68x3,apuvpu0";
    status = "disabled";
-   operating-points-v2 = <&cannon_apu_vpu_opp>;
+   xiaomi,cannon-fixed-opp;
+  operating-points-v2 = <&cannon_apu_vpu_opp>;
    top-mux = <0x3e 0xa7>;
    devfreq = <&cannon_apuvpu>;
    gov = "apupassive"; depth = <0>;
@@ -82,7 +86,8 @@
   APUVPU@1 {
    compatible = "mtk68x3,apuvpu1";
    status = "disabled";
-   operating-points-v2 = <&cannon_apu_vpu_opp>;
+   xiaomi,cannon-fixed-opp;
+  operating-points-v2 = <&cannon_apu_vpu_opp>;
    top-mux = <0x3e 0xa9>;
    devfreq = <&cannon_apuvpu>;
    gov = "apupassive"; depth = <0>;

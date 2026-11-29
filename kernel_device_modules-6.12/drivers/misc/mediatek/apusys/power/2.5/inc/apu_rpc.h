@@ -65,6 +65,7 @@
 #define CLK_CFG_3	0x40
 #define CLK_CFG_4	0x50
 
+int cannon_apu_preflight(struct device *dev);
 int apu_mtcmos_off(struct apu_dev *ad);
 int apu_mtcmos_on(struct apu_dev *ad);
 int apu_rpc_init_done(struct apu_dev *ad);

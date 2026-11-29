@@ -6,8 +6,10 @@ import sys
 text = Path(sys.argv[1]).read_text().splitlines()
 config = dict(line.split("=", 1) for line in text if line.startswith("CONFIG_") and "=" in line)
 required = {
+    "MTK_APUSYS_SUPPORT": "m",
     "MTK_MDP": "m", "MTK_MDP_MT6853": "m",
     "MTK_CAMERA_ISP_SUPPORT": "y", "MTK_CAMERA_ISP_RAW_SUPPORT": "m",
+    "MTK_CCU": "m", "MTK_CCU_ISP6S": "y", "MTK_CAMERA_RSC_ISP6S": "m", "MTK_CAMERA_MFB_ISP6S": "m",
     "MTK_CAMERA_DIP_ISP6S": "m", "MTK_CAM_TIMESYNC": "m", "MTK_DVFSRC": "m", "MTK_DRAMC": "m",
     "INTERCONNECT_MTK_MMQOS_MT6853": "m", "INTERCONNECT_MTK_EXTENSION": "m",
     "CANNON_BRINGUP": "y", "ARM64_4K_PAGES": "y", "MODULES": "y",
@@ -35,7 +37,7 @@ for name in ("CFI_CLANG", "SHADOW_CALL_STACK", "XAGA_MARKER_WRITER", "XAGA_KMSG2
              "COMMON_CLK_MEDIATEK", "PINCTRL_MTK_PARIS", "PINCTRL_MTK_V2", "EINT_MTK",
              "MTK_PMIC_WRAP", "MFD_MT6397", "REGULATOR_MT6359",
              "SCSI_UFS_MEDIATEK", "DEVICE_MODULES_SCSI_UFS_MEDIATEK", "KEYBOARD_MTK_PMIC",
-             "CMDLINE_EXTEND", "CMDLINE_FORCE", "KVM", "CPU_IDLE", "CPU_FREQ",
+             "CMDLINE_EXTEND", "CMDLINE_FORCE", "KVM", "CPU_IDLE",
              "USB_MTU3_DUAL_ROLE", "USB_MTU3_HOST", "DEVICE_MODULES_USB_MTU3",
              "DEVICE_MODULES_PHY_MTK_TPHY", "DEVICE_MODULES_SPI_MT65XX"):
     if config.get("CONFIG_"+name) in ("y", "m"):

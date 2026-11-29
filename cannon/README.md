@@ -147,3 +147,31 @@ python3 cannon/inspect_stock.py ../cannon_images_V14.0.6.0.SJECNXM_20231017.0000
 
 `WATCHDOG_TEST=android` 则保持 20 秒 WDT 并继续 exec 原 Android init，
 用于挂载阶段取日志；WDT 默认打包为 0，不应把诊断镜像当作正常日用内核。
+
+
+### 2026-11-28 相机接入检查点
+
+运行固件为 MIUI 14.0.6 SJECNXM，编译器仍是 Ubuntu Clang/LLD
+13.0.1-2ubuntu2。模块装在 boot ramdisk，独立的签名 DTBO 分区保持原厂内容。
+
+- test159 的 CcuCtrlAe::enqueCcuAeStat 空指针来自缺失 /dev/ccu。
+  已接入原生 ISP6s CCU、CAM 供电和 IOMMU domain 3/4。原厂 lib3a.ccu
+  是没有新版 RSA 尾部的完整 ELF；Cannon 使用与原 4.14 相同的格式，
+  其他平台保留原验证行为。固件从 boot ramdisk 在 probe 时载入，并跨
+  Android switch_root 保留。打包要求 cannon/firmware/lib3a.ccu 存在。
+- test161 的真实 CCU/AE 启动通过，CAM/CCU DMA、FD 生命周期和跨域拒绝
+  实机检查通过。其后 HAL 因缺失 RSC，第二帧等待 10 秒后被 ULogGuard 杀死。
+- test162 接入原生 RSC，使用正常 GCE 线程 23、IPE power domain 9 和
+  LARB20。预览及 AE 恢复持续约 30fps；用户确认预览能出图。拍照或切模式
+  后因缺失 MFB，在 MssDrvImp::enque 出现新的空指针，尚不能称相机完全修复。
+- test163 接入原生 MSF/MSS，GCE 线程分别是 21/22；MDP 使用 19/20，
+  RSC 使用 23。MSF/MSS 寄存器和 IRQ 来自原厂 MT6853 DTS。test164 暴露 MDP 的
+  QoS 检查仍要求旧四线程；test165 将入口与 QoS 检查改用同一组两线程定义。
+
+build-cannon.sh modules 和 all 会在原生模块完成后构建
+cannon_apusys_mdw.ko，并将其加入本次的 modules.order，避免下次打包时
+漏掉已接入的 MDW。APU 后端仍有未完成部分，握手及 DMA 成功不代表 DSP
+任务已经执行。vpu/cannon40 的历史独立编译实验不在当前 boot 模块集合中。
+
+当前使用 WATCHDOG_TEST=android NATIVE_EXPDB=1 WATCHDOG_BUDGET=1800
+刷测。失败先提取 expdb 和 pstore，再选择回退镜像；只刷 boot。

@@ -479,6 +479,17 @@ static void *pBuf_kmalloc[ISP_IRQ_TYPE_AMOUNT];
 static struct ISP_RT_BUF_STRUCT *pstRTBuf[ISP_IRQ_TYPE_AMOUNT] = {NULL};
 
 static unsigned int G_u4EnableClockCount[ISP_DEV_NODE_NUM];
+
+/* Cross-RAW log columns are diagnostic only. Avoid absent/off RAWs while
+ * keeping real reads for active cores. Inner banks use the outer PM count.
+ * Must stay lazy: printf arguments are evaluated before the call.
+ */
+#define ISP_RAW_DIAG_RD32(node, addr) \
+	((isp_devs[node].regs && \
+	  (((node) != ISP_CAM_C_IDX && (node) != ISP_CAM_C_INNER_IDX) || \
+	   IS_3RAW_PLATFORM(g_platform_id)) && \
+	  READ_ONCE(G_u4EnableClockCount[(node) >= ISP_CAM_A_IDX ? (node) : \
+		(node) + ISP_CAM_A_IDX - ISP_CAM_A_INNER_IDX])) ? ISP_RD32(addr) : 0U)
 static atomic_t G_u4DevNodeCt;
 
 int pr_detect_count;
@@ -766,7 +777,7 @@ static void *pLog_kmalloc;
 static struct SV_LOG_STR gSvLog[ISP_IRQ_TYPE_AMOUNT];
 static bool g_is_dumping[ISP_DEV_NODE_NUM] = {0};
 
-#define HW_DON_LOG_ENABLE (0)
+#define HW_DON_LOG_ENABLE (1)
 
 #define STR_REG "Addr(0x%x) 0x%8x-0x%8x-0x%8x-0x%8x|0x%8x-0x%8x-0x%8x-0x%8x\n"
 /**
@@ -1922,10 +1933,9 @@ static void ISP_DumpDmaDeepDbg(enum ISP_IRQ_TYPE_ENUM module, unsigned int ErrSt
 		return;
 	}
 
+	twin_status.Raw = ISP_RD32(CAM_REG_CTL_TWIN_STATUS(innerRegModule));
 	if (ErrStatus & TG_ERR_ST) {
 		STT_FBC_Reset(regModule);
-		twin_status.Raw =
-			ISP_RD32(CAM_REG_CTL_TWIN_STATUS(innerRegModule));
 		IRQ_LOG_KEEPER(module, m_CurrentPPB, _LOG_INF, "twin status en:%d, master:%d\n",
 			twin_status.Bits.TWIN_EN,
 			twin_status.Bits.MASTER_MODULE);
@@ -2921,17 +2931,17 @@ static inline void ISP_Reset(int module)
 				module,
 				(unsigned int)ISP_RD32(
 					CAM_REG_TG_SEN_MODE(module)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_C_IDX)),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_CON),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_SET),
@@ -3646,6 +3656,9 @@ static int ISP_FLUSH_IRQ(struct ISP_WAIT_IRQ_STRUCT *irqinfo)
 /*******************************************************************************
  *
  ******************************************************************************/
+/* Cannon bring-up: bounded ISP_WaitIrq request trace. */
+static atomic_t cannon_waitirq_trace = ATOMIC_INIT(300);
+
 static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 {
 	/* FIX to avoid build warning */
@@ -3661,6 +3674,14 @@ static int ISP_WaitIrq(struct ISP_WAIT_IRQ_STRUCT *WaitIrq)
 		LOG_NOTICE("Error: Invalid idx(%d),Status(0x%x)\n",
 			idx, WaitIrq->EventInfo.Status);
 		return -EFAULT;
+	}
+
+	if (atomic_read(&cannon_waitirq_trace) > 0) {
+		atomic_dec(&cannon_waitirq_trace);
+		pr_info("CANNON_WAIT: StType=%u Sts=0x%x Timeout=%u Key=%d comm=%s\n",
+			WaitIrq->EventInfo.St_type, WaitIrq->EventInfo.Status,
+			WaitIrq->EventInfo.Timeout, WaitIrq->EventInfo.UserKey,
+			current->comm);
 	}
 
 	ktime_get_ts64(&time_getrequest);
@@ -4131,11 +4152,11 @@ static inline void ISP_StopHW(unsigned int module)
 				module,
 				(unsigned int)ISP_RD32(
 					CAM_REG_TG_SEN_MODE(module)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_C_IDX)),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_CON),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_SET),
@@ -4146,17 +4167,17 @@ static inline void ISP_StopHW(unsigned int module)
 				module,
 				(unsigned int)ISP_RD32(
 					CAM_REG_TG_SEN_MODE(module)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_SW_CTL(ISP_CAM_C_IDX)),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_CON),
 				(unsigned int)ISP_RD32(CAMSYS_REG_CG_SET),
@@ -4341,6 +4362,9 @@ static inline void ISP_StopSVHW(unsigned int module)
 #include "cannon-isp-ion.h"
 #endif
 
+/* Cannon bring-up: bounded ioctl trace (entry + key args + return). */
+static atomic_t cannon_ioctl_trace = ATOMIC_INIT(3000);
+
 static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 {
 	int Ret = 0;
@@ -4368,7 +4392,23 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 	}
 	/*  */
 	pUserInfo = (struct ISP_USER_INFO_STRUCT *)(pFile->private_data);
-	/*  */
+
+	if (atomic_read(&cannon_ioctl_trace) > 0) {
+		atomic_dec(&cannon_ioctl_trace);
+		pr_info("CANNON_IOCTL: cmd=%u(0x%x) pid=%d comm=%s\n",
+			Cmd, Cmd, current->pid, current->comm);
+		if (Cmd == ISP_ION_IMPORT || Cmd == ISP_ION_FREE) {
+			struct ISP_DEV_ION_NODE_STRUCT ion_node;
+
+			if (copy_from_user(&ion_node, (void __user *)Param,
+					   sizeof(ion_node)) == 0)
+				pr_info("CANNON_ION: cmd=%u devNode=%u memID=%d pa=%llx size=%u user=%s\n",
+					Cmd, ion_node.devNode, ion_node.memID,
+					ion_node.dma_pa, ion_node.size,
+					ion_node.username);
+		}
+	}
+
 	switch (Cmd) {
 #if IS_ENABLED(CONFIG_CANNON_BRINGUP)
 	case ISP_ION_IMPORT:
@@ -4782,7 +4822,8 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 		if (copy_from_user(DebugFlag, (void *)Param,
 				   sizeof(unsigned int)) == 0) {
 
-			IspInfo.DebugMask = DebugFlag[0];
+			IspInfo.DebugMask = DebugFlag[0] | ISP_DBG_BUF_CTRL |
+				ISP_DBG_REF_CNT_CTRL | ISP_DBG_ION_CTRL;
 
 			/* LOG_DBG("FBC kernel debug level = %x\n", */
 			/*          IspInfo.DebugMask); */
@@ -4829,6 +4870,11 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 					   DebugFlag[1], dev_node_idx);
 
 				Ret = -EFAULT;
+				break;
+			}
+
+			if (!isp_devs[dev_node_idx].regs) {
+				Ret = -ENODEV;
 				break;
 			}
 
@@ -4918,8 +4964,9 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 						0x00040000);
 					ISP_WR32(CAM_REG_DBG_SET(ISP_CAM_B_IDX),
 						0x00040000);
-					ISP_WR32(CAM_REG_DBG_SET(ISP_CAM_C_IDX),
-						0x00040000);
+					if (IS_3RAW_PLATFORM(g_platform_id))
+						ISP_WR32(CAM_REG_DBG_SET(ISP_CAM_C_IDX),
+							0x00040000);
 				}
 				/*SCQ does not support CQ covery */
 				cq_recovery[module] = (((ISP_RD32(CAM_REG_CAMCQ_CQ_EN(
@@ -5836,6 +5883,9 @@ EXIT:
 			Cmd, pUserInfo->Pid, current->comm, current->pid,
 			current->tgid);
 	/*  */
+	if (Ret)
+		pr_info("CANNON_IOCTL_RET: cmd=%u ret=%d comm=%s\n",
+			Cmd, Ret, current->comm);
 	return Ret;
 }
 
@@ -6226,7 +6276,9 @@ static int ISP_open(struct inode *pInode, struct file *pFile)
 #endif
 
 #ifdef KERNEL_LOG
-	IspInfo.DebugMask = (ISP_DBG_INT);
+	/* Cannon bring-up diagnostics: keep buffer/ref/ion tracing enabled. */
+	IspInfo.DebugMask = (ISP_DBG_INT | ISP_DBG_BUF_CTRL |
+		ISP_DBG_REF_CNT_CTRL | ISP_DBG_ION_CTRL);
 #endif
 /*  */
 EXIT:
@@ -10969,7 +11021,7 @@ irqreturn_t ISP_Irq_CAM(
 					CAM_REG_CQ_THR0_BASEADDR(
 					reg_module)),
 					g_cq0NextBA[CAM_A][0],
-					ISP_RD32(
+					ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 					ISP_CAM_B_IDX)),
 					g_cq0NextBA[CAM_B][0]);
@@ -11116,35 +11168,35 @@ irqreturn_t ISP_Irq_CAM(
 		: (sof_count[module]),
 		HwP1Done_cnt[module],
 		Irq2StatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
 		IrqStatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
 		Irq3StatusX, Dma2Status, Irq4StatusX, DropStatus, Irq5StatusX, WarnStatus,
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_C_INNER_IDX)));
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_9(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FLKO_FH_FH_SPARE_10(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_C_INNER_IDX)));
 			}
 		}
 	}
@@ -11185,31 +11237,31 @@ irqreturn_t ISP_Irq_CAM(
 		(unsigned int)(fbc_ctrl1[1].Raw),
 		(unsigned int)(fbc_ctrl2[1].Raw),
 		Irq2StatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
 		IrqStatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FLKO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_AAO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_AAO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_AAO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_C_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_A_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_B_INNER_IDX)),
-		ISP_RD32(CAM_REG_FBC_FLKO_CTL2(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FLKO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_AAO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_AAO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_AAO_BASE_ADDR(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_CQ_THR14_BASEADDR(ISP_CAM_C_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_A_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_B_INNER_IDX)),
+		ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, CAM_REG_FBC_FLKO_CTL2(ISP_CAM_C_INNER_IDX)),
 		(unsigned int)((sec * 1000000 + usec) -
 		(1000000 * sec_sof[module] +
 		usec_sof[module]))) < 0) {
@@ -11228,17 +11280,17 @@ irqreturn_t ISP_Irq_CAM(
 		(unsigned int)(fbc_ctrl1[1].Raw),
 		(unsigned int)(fbc_ctrl2[1].Raw),
 		Irq2StatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT2_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
 		IrqStatusX,
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_B_INNER_IDX)),
-		(unsigned int)ISP_RD32(
+		(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 		CAM_REG_CTL_RAW_INT_STATUSX(
 		ISP_CAM_C_INNER_IDX)),
 		(unsigned int)((sec * 1000000 + usec) -
@@ -11715,124 +11767,124 @@ irqreturn_t ISP_Irq_CAM(
 					       (1000000 * m_sec[module] + m_usec[module])),
 				(unsigned int)ISP_RD32(
 					CAM_REG_CQ_THR0_BASEADDR(reg_module)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_MISC(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_B_INNER_IDX)),
 				(unsigned int)ISP_RD32(
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						reg_module)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_FBC_CRZO_CTL2(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_FBC_CRZO_CTL2(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_FBC_CRZO_CTL2(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_FBC_CRZO_CTL2(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CRZO_BASE_ADDR(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CRZO_BASE_ADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CRZO_BASE_ADDR(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CRZO_BASE_ADDR(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CRZO_FH_BASE_ADDR(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CRZO_FH_BASE_ADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CRZO_FH_BASE_ADDR(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CRZO_FH_BASE_ADDR(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_FBC_YUVO_CTL2(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_FBC_YUVO_CTL2(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_FBC_YUVO_CTL2(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_FBC_YUVO_CTL2(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_YUVO_BASE_ADDR(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_YUVO_BASE_ADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_YUVO_BASE_ADDR(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_YUVO_BASE_ADDR(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_YUVO_FH_BASE_ADDR(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_YUVO_FH_BASE_ADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_YUVO_FH_BASE_ADDR(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_YUVO_FH_BASE_ADDR(
 						ISP_CAM_C_INNER_IDX)));
 			else {
@@ -11856,125 +11908,125 @@ irqreturn_t ISP_Irq_CAM(
 				(unsigned int)((sec * 1000000 + usec) -
 				(1000000 * m_sec[module] + m_usec[module])),
 				FBC_CurState,
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CQ_THR0_BASEADDR(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_MISC(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_MISC(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_DONE_SEL(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_DMA_EN(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_DMA_EN(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_DMA_EN(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_DMA_EN(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_DMA_EN(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CTL_DMA_EN(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_DMA_FRAME_HEADER_EN1(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_EN(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_EN(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_EN(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CTL_EN(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, 
 					CAM_REG_CTL_EN2(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, 
 					CAM_REG_CTL_EN2(
 						ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, 
 					CAM_REG_CTL_EN2(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, 
 					CAM_REG_CTL_EN2(
 						ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_IDX, 
 					CAM_REG_CTL_EN2(ISP_CAM_C_IDX)),
-				(unsigned int)ISP_RD32(
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_C_INNER_IDX, 
 					CAM_REG_CTL_EN2(
 						ISP_CAM_C_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_AFO_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_AAHO_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_B_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LSCI_BASE_ADDR(ISP_CAM_A_IDX)),
-				(unsigned int)ISP_RD32(CAM_REG_LSCI_BASE_ADDR(ISP_CAM_B_IDX)));
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_AFO_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_AAHO_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_B_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_LTMSO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_B_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_LCESHO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_INNER_IDX, CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_A_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_B_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_INNER_IDX, CAM_REG_TSFSO_BASE_ADDR(ISP_CAM_B_INNER_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_A_IDX, CAM_REG_LSCI_BASE_ADDR(ISP_CAM_A_IDX)),
+				(unsigned int)ISP_RAW_DIAG_RD32(ISP_CAM_B_IDX, CAM_REG_LSCI_BASE_ADDR(ISP_CAM_B_IDX)));
 			}
 
 			if (snprintf(gPass1doneLog[module]._str, P1DONE_STR_LEN, "\\") < 0)
