@@ -14,6 +14,7 @@
 #include <linux/input.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
 #include <linux/property.h>
@@ -23,7 +24,8 @@
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/vmalloc.h>
-#include <linux/of_gpio.h>
+#include <linux/version.h>
+#include <linux/gpio/consumer.h>
 #include <linux/dma-mapping.h>
 #include <linux/time64.h>
 #include <linux/unaligned.h>
@@ -337,7 +339,7 @@ static void aw8622_hw_off_work(struct work_struct *work)
   struct aw8622_haptic, hw_off_work);
  mutex_lock(&haptic->mutex_lock);
  if (!haptic->is_actived) {
-  gpio_set_value(haptic->hwen_gpio, 0);
+  gpiod_set_value_cansleep(haptic->hwen_gpio, 0);
   mt_pwm_disable(haptic->pwm_ch, false);
   haptic->is_power_on = false;
  }
@@ -504,7 +506,7 @@ static int aw8622_play_wave(struct aw8622_haptic *haptic)
 		dev_err(haptic->dev, "%s pwm_set_spec_config failed ret = %d\n", __func__, ret);
 
 	if (!haptic->is_power_on) {
-		gpio_set_value(haptic->hwen_gpio, 1); //hw enable
+		gpiod_set_value_cansleep(haptic->hwen_gpio, 1); //hw enable
 		haptic->is_power_on = true;
 	}
 	pr_debug("%s effect idx = %d, play_time secs = %d, ms= %lu wave nums = %d\n", __func__,
@@ -656,7 +658,7 @@ static void aw8622_haptic_test_work(struct work_struct *work)
 			dev_err(haptic->dev, "%s pwm_set_spec_config failed ret = %d\n", __func__, ret);
 		}
 		if (!haptic->is_power_on) {
-			gpio_set_value(haptic->hwen_gpio, 1); //hw enable
+			gpiod_set_value_cansleep(haptic->hwen_gpio, 1); //hw enable
 			haptic->is_power_on = true;
 		}
 		pr_debug("%s start play_time secs = %d, enter memory mode\n", __func__, 5);
@@ -678,27 +680,11 @@ static void aw8622_haptic_test_work(struct work_struct *work)
 }
 static int aw8622_hwen_init(struct aw8622_haptic *haptic)
 {
-	int ret = 0;
-	struct device_node *node = haptic->dev->of_node;
-
-	haptic->hwen_gpio = of_get_named_gpio(node, "hwen-gpio", 0);
-	if ((!gpio_is_valid(haptic->hwen_gpio))) {
-		dev_err(haptic->dev, "%s: dts don't provide hwen-gpio\n", __func__);
-		return -EINVAL;
-	}
-
-	ret = devm_gpio_request(haptic->dev, haptic->hwen_gpio, "aw8622-hwen");
-	if (ret) {
-		dev_err(haptic->dev, "%s: unable to request gpio [%d]\n", __func__, haptic->hwen_gpio);
-		return ret;
-	}
-
-	ret = gpio_direction_output(haptic->hwen_gpio, 0);
-	if (ret) {
-		dev_err(haptic->dev, "%s: unable to set direction of gpio\n", __func__);
-		return ret;
-	}
-	return ret;
+	haptic->hwen_gpio = devm_gpiod_get(haptic->dev, "hwen", GPIOD_OUT_LOW);
+	if (IS_ERR(haptic->hwen_gpio))
+		return dev_err_probe(haptic->dev, PTR_ERR(haptic->hwen_gpio),
+				     "could not acquire hwen GPIO\n");
+	return 0;
 }
 
 
@@ -887,7 +873,7 @@ static ssize_t aw8622_hwen_show(struct device *dev,
 	struct aw8622_haptic *haptic = dev_get_drvdata(dev);
 
 	/* For now nothing to show */
-	return snprintf(buf, PAGE_SIZE, "%s\n", gpio_get_value(haptic->hwen_gpio) ? "enable" : "disable");
+	return snprintf(buf, PAGE_SIZE, "%s\n", gpiod_get_value_cansleep(haptic->hwen_gpio) ? "enable" : "disable");
 }
 
 static ssize_t aw8622_hwen_store(struct device *dev,
@@ -905,10 +891,10 @@ static ssize_t aw8622_hwen_store(struct device *dev,
 	pr_debug("%s: value=%d\n", __func__, val);
 
 	if (val == 1) {
-		gpio_set_value(haptic->hwen_gpio, 1); //hw enable
+		gpiod_set_value_cansleep(haptic->hwen_gpio, 1); //hw enable
 		msleep(50);
 	} else {
-		gpio_set_value(haptic->hwen_gpio, 0); //hw disable
+		gpiod_set_value_cansleep(haptic->hwen_gpio, 0); //hw disable
 	}
 	return count;
 }
@@ -1088,7 +1074,7 @@ static void aw8622_haptic_quiesce(void *data)
  hrtimer_cancel(&haptic->timer);
  cancel_work_sync(&haptic->stop_play_work);
  cancel_delayed_work_sync(&haptic->hw_off_work);
- gpio_set_value(haptic->hwen_gpio, 0);
+ gpiod_set_value_cansleep(haptic->hwen_gpio, 0);
  mt_pwm_disable(haptic->pwm_ch, false);
  destroy_workqueue(haptic->aw8622_wq);
  if (haptic->wave_vir)
@@ -1113,7 +1099,7 @@ static void aw8622_haptic_shutdown(struct platform_device *pdev)
  hrtimer_cancel(&haptic->timer);
  cancel_work_sync(&haptic->stop_play_work);
  cancel_delayed_work_sync(&haptic->hw_off_work);
- gpio_set_value(haptic->hwen_gpio, 0);
+ gpiod_set_value_cansleep(haptic->hwen_gpio, 0);
  mt_pwm_disable(haptic->pwm_ch, false);
 }
 
@@ -1176,8 +1162,13 @@ static int aw8622_haptic_probe(struct platform_device *pdev)
 
 	//spin_lock_init(&haptic->spin_lock);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
+	hrtimer_setup(&haptic->timer, aw8622_haptic_timer_func, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
+#else
 	hrtimer_init(&haptic->timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	haptic->timer.function = aw8622_haptic_timer_func;
+#endif
 	mutex_init(&haptic->mutex_lock);
 
 	haptic->dev->dma_mask = &aw8622_dma_mask;
@@ -1218,7 +1209,7 @@ static int __maybe_unused aw8622_haptic_suspend(struct device *dev)
 	cancel_delayed_work_sync(&haptic->hw_off_work);
 	mutex_lock(&haptic->mutex_lock);
 	if (haptic->is_power_on) {
-		gpio_set_value(haptic->hwen_gpio, 0);
+		gpiod_set_value_cansleep(haptic->hwen_gpio, 0);
 		udelay(500);
 		pr_debug("%s pwm call  mt_pwm_disable", __func__);
 		mt_pwm_disable(aw8622_pwm_old_mode_config.pwm_no, aw8622_pwm_old_mode_config.pmic_pad);
@@ -1238,7 +1229,7 @@ static int __maybe_unused aw8622_haptic_resume(struct device *dev)
 	//aw8622_pwm_init(haptic);
 
 	/* Stabilize the signal */
-	//gpio_set_value(haptic->hwen_gpio, 1);
+	//gpiod_set_value_cansleep(haptic->hwen_gpio, 1);
 	return 0;
 }
 

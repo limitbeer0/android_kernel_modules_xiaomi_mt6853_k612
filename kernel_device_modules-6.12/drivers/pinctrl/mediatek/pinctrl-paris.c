@@ -14,12 +14,17 @@
 #include <linux/seq_file.h>
 #include <linux/of_address.h>
 #include <linux/regmap.h>
+#include <linux/version.h>
 
 #include <linux/pinctrl/consumer.h>
 
 #include <dt-bindings/pinctrl/mt65xx.h>
 
 #include "pinctrl-paris.h"
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
+#define PIN_CONFIG_LEVEL PIN_CONFIG_OUTPUT
+#endif
 
 /* Custom pinconf parameters */
 #define MTK_PIN_CONFIG_TDSEL	(PIN_CONFIG_END + 1)
@@ -251,7 +256,7 @@ static int mtk_pinconf_set(struct pinctrl_dev *pctldev, unsigned int pin,
 		/* regard all non-zero value as enable */
 		err = mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_SR, !!arg);
 		break;
-	case PIN_CONFIG_OUTPUT:
+	case PIN_CONFIG_LEVEL:
 		err = mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_DO,
 				       arg);
 		if (err)
@@ -865,18 +870,25 @@ static int mtk_gpio_get(struct gpio_chip *chip, unsigned int gpio)
 	return !!value;
 }
 
-static void mtk_gpio_set(struct gpio_chip *chip, unsigned int gpio, int value)
+static int mtk_gpio_set(struct gpio_chip *chip, unsigned int gpio, int value)
 {
 	struct mtk_pinctrl *hw = gpiochip_get_data(chip);
 	const struct mtk_pin_desc *desc;
 
 	if (gpio >= hw->soc->npins)
-		return;
+		return -EINVAL;
 
 	desc = (const struct mtk_pin_desc *)&hw->soc->pins[gpio];
 
-	(void)mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_DO, !!value);
+	return mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_DO, !!value);
 }
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
+static void mtk_gpio_set_legacy(struct gpio_chip *chip, unsigned int gpio, int value)
+{
+	mtk_gpio_set(chip, gpio, value);
+}
+#endif
 
 static int mtk_gpio_direction_input(struct gpio_chip *chip, unsigned int gpio)
 {
@@ -891,12 +903,11 @@ static int mtk_gpio_direction_input(struct gpio_chip *chip, unsigned int gpio)
 static int mtk_gpio_direction_output(struct gpio_chip *chip, unsigned int gpio,
 				     int value)
 {
-	struct mtk_pinctrl *hw = gpiochip_get_data(chip);
+	int ret;
 
-	if (gpio >= hw->soc->npins)
-		return -EINVAL;
-
-	mtk_gpio_set(chip, gpio, value);
+	ret = mtk_gpio_set(chip, gpio, value);
+	if (ret)
+		return ret;
 
 	return pinctrl_gpio_direction_output(chip, gpio);
 }
@@ -949,7 +960,11 @@ static int mtk_build_gpiochip(struct mtk_pinctrl *hw, struct device_node *np)
 	chip->direction_input	= mtk_gpio_direction_input;
 	chip->direction_output	= mtk_gpio_direction_output;
 	chip->get		= mtk_gpio_get;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
 	chip->set		= mtk_gpio_set;
+#else
+	chip->set		= mtk_gpio_set_legacy;
+#endif
 	chip->to_irq		= mtk_gpio_to_irq;
 	chip->set_config	= mtk_gpio_set_config;
 	chip->base		= -1;
@@ -1389,7 +1404,7 @@ static int mt63xx_pinconf_set(struct pinctrl_dev *pctldev, unsigned int pin,
 		err = mt63xx_hw_set_value(hw, pin, PINCTRL_PIN_REG_DIR,
 				       MTK_INPUT);
 		break;
-	case PIN_CONFIG_OUTPUT:
+	case PIN_CONFIG_LEVEL:
 		err = mt63xx_hw_set_value(hw, pin, PINCTRL_PIN_REG_DIR,
 				       MTK_OUTPUT);
 		if (err)
@@ -1574,15 +1589,22 @@ static int mt63xx_gpio_get(struct gpio_chip *chip, unsigned int gpio)
 	return !!value;
 }
 
-static void mt63xx_gpio_set(struct gpio_chip *chip, unsigned int gpio, int value)
+static int mt63xx_gpio_set(struct gpio_chip *chip, unsigned int gpio, int value)
 {
 	struct mtk_pinctrl *hw = gpiochip_get_data(chip);
 
 	if ((gpio >= hw->soc->npins) || (gpio < hw->soc->real_pin_start_idx))
-		return;
+		return -EINVAL;
 
-	(void)mt63xx_hw_set_value(hw, gpio, PINCTRL_PIN_REG_DO, !!value);
+	return mt63xx_hw_set_value(hw, gpio, PINCTRL_PIN_REG_DO, !!value);
 }
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
+static void mt63xx_gpio_set_legacy(struct gpio_chip *chip, unsigned int gpio, int value)
+{
+	mt63xx_gpio_set(chip, gpio, value);
+}
+#endif
 
 static int mt63xx_gpio_direction_input(struct gpio_chip *chip, unsigned int gpio)
 {
@@ -1597,12 +1619,11 @@ static int mt63xx_gpio_direction_input(struct gpio_chip *chip, unsigned int gpio
 static int mt63xx_gpio_direction_output(struct gpio_chip *chip, unsigned int gpio,
 				     int value)
 {
-	struct mtk_pinctrl *hw = gpiochip_get_data(chip);
+	int ret;
 
-	if ((gpio >= hw->soc->npins) || (gpio < hw->soc->real_pin_start_idx))
-		return -EINVAL;
-
-	mt63xx_gpio_set(chip, gpio, value);
+	ret = mt63xx_gpio_set(chip, gpio, value);
+	if (ret)
+		return ret;
 
 	return pinctrl_gpio_direction_output(chip, gpio);
 }
@@ -1620,7 +1641,11 @@ static int mt63xx_build_gpiochip(struct mtk_pinctrl *hw, struct device_node *np)
 	chip->direction_input   = mt63xx_gpio_direction_input;
 	chip->direction_output  = mt63xx_gpio_direction_output;
 	chip->get               = mt63xx_gpio_get;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
 	chip->set               = mt63xx_gpio_set;
+#else
+	chip->set               = mt63xx_gpio_set_legacy;
+#endif
 	chip->base              = -1;
 	chip->ngpio             = hw->soc->npins;
 	chip->of_gpio_n_cells   = 2;

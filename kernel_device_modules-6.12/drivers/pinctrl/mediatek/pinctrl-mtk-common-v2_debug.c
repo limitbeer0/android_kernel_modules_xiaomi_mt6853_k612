@@ -11,7 +11,7 @@
 #include <dt-bindings/pinctrl/mt65xx.h>
 #include <linux/gpio.h>
 #include <linux/gpio/consumer.h>
-#include <../../gpio/gpiolib.h>
+#include <linux/gpio/driver.h>
 #include <linux/delay.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
@@ -20,39 +20,44 @@
 #define PULL_DELAY 50 /* in ms */
 #define FUN_3STATE "gpio_get_value_tristate"
 
-static const char *pinctrl_paris_modname = MTK_PINCTRL_DEV;
 static struct mtk_pinctrl *g_hw;
+
+static struct mtk_pinctrl *mtk_gpio_chip_data(struct gpio_chip *chip)
+{
+	if (!chip->label || !str_has_prefix(chip->label, MTK_PINCTRL_DEV))
+		return NULL;
+
+	return gpiochip_get_data(chip);
+}
+
+static bool mtk_gpio_is_soc(struct mtk_pinctrl *hw)
+{
+	struct device *parent = hw->dev->parent;
+
+	return parent && (!strcmp(dev_name(parent), "soc") ||
+			  !strcmp(dev_name(parent), "platform"));
+}
+
+static int mtk_gpio_match_soc(struct gpio_chip *chip, const void *data)
+{
+	struct mtk_pinctrl *hw = mtk_gpio_chip_data(chip);
+
+	if (!hw || !mtk_gpio_is_soc(hw) ||
+	    !hw->soc->bias_get_combo || !hw->soc->bias_set_combo)
+		return 0;
+
+	g_hw = hw;
+	return 1;
+}
 
 static void mtk_gpio_find_mtk_pinctrl_dev(void)
 {
-	unsigned int pin = GPIO_DYNAMIC_BASE;
-	struct gpio_desc *gdesc;
-	struct mtk_pinctrl *hw;
+	struct gpio_device *gdev = gpio_device_find(NULL, mtk_gpio_match_soc);
 
-	do {
-		gdesc = gpio_to_desc(pin);
-
-		if (gdesc
-		 && !strncmp(pinctrl_paris_modname,
-				gdesc->gdev->chip->label,
-				strlen(pinctrl_paris_modname))) {
-			hw = gpiochip_get_data(gdesc->gdev->chip);
-			if (!strcmp(hw->dev->parent->kobj.name, "soc") ||
-			    !strcmp(hw->dev->parent->kobj.name, "platform")) {
-				if (hw->soc->bias_get_combo &&
-				    hw->soc->bias_set_combo) {
-					g_hw = hw;
-					return;
-				}
-			}
-		}
-
-		if (gdesc)
-			pin += gdesc->gdev->chip->ngpio;
-
-	} while (gdesc);
-
-	pr_notice("[pinctrl]cannot find %s gpiochip\n", pinctrl_paris_modname);
+	if (gdev)
+		gpio_device_put(gdev);
+	else
+		pr_notice("[pinctrl]cannot find %s gpiochip\n", MTK_PINCTRL_DEV);
 }
 
 int gpio_get_tristate_input(unsigned int pin)
@@ -280,7 +285,7 @@ static ssize_t mtk_gpio_write(struct file *file, const char __user *ubuf,
 
 	if (!hw || !hw->soc) {
 		pr_notice("[pinctrl]cannot find %s device\n",
-			pinctrl_paris_modname);
+			MTK_PINCTRL_DEV);
 		return count;
 	}
 
@@ -490,58 +495,38 @@ static const struct proc_ops mtk_gpio_fops = {
 
 static struct proc_dir_entry *mtk_gpio_debug_root;
 
-static int mtk_gpio_init_procfs(void)
+static int mtk_gpio_add_proc_entry(struct gpio_chip *chip, const void *data)
 {
-	struct proc_dir_entry *proc_entry = NULL;
-	struct mtk_pinctrl *hw = NULL;
-	struct gpio_desc *gdesc;
-	unsigned int pin = GPIO_DYNAMIC_BASE;
-	kuid_t uid;
-	kgid_t gid;
+	struct mtk_pinctrl *hw = mtk_gpio_chip_data(chip);
+	struct proc_dir_entry *entry;
+	const char *name;
 
-	uid = make_kuid(&init_user_ns, 0);
-	gid = make_kgid(&init_user_ns, 1001);
+	if (!hw || !hw->soc || !hw->dev)
+		return 0;
 
-	mtk_gpio_debug_root = proc_mkdir("mtk_gpio", NULL);
-	if (!mtk_gpio_debug_root) {
-		pr_notice("[pinctrl]error create mtk_gpio\n");
-		return -1;
+	name = dev_name(hw->dev);
+	if (mtk_gpio_is_soc(hw)) {
+		if (!hw->soc->bias_get_combo || !hw->soc->bias_set_combo)
+			return 0;
+		name = "soc.pinctrl";
 	}
 
-	do {
-		gdesc = gpio_to_desc(pin);
+	entry = proc_create_data(name, S_IFREG | 0444, mtk_gpio_debug_root,
+				 &mtk_gpio_fops, hw);
+	if (entry)
+		proc_set_user(entry, GLOBAL_ROOT_UID, make_kgid(&init_user_ns, 1001));
 
-		if (gdesc && !strncmp(pinctrl_paris_modname,
-				gdesc->gdev->chip->label,
-				strlen(pinctrl_paris_modname))) {
-			hw = gpiochip_get_data(gdesc->gdev->chip);
-			if (!hw || !hw->soc || !hw->dev) {
-				pr_notice("invalid gpio chip\n");
-				return -EINVAL;
-			}
+	/* Keep walking to register the remaining Paris controllers. */
+	return 0;
+}
 
-			if (!strcmp(hw->dev->parent->kobj.name, "soc") ||
-			    !strcmp(hw->dev->parent->kobj.name, "platform")) {
-				if (hw->soc->bias_get_combo &&
-				    hw->soc->bias_set_combo) {
-					proc_entry = proc_create_data("soc.pinctrl",
-						S_IFREG | 0444, mtk_gpio_debug_root,
-						&mtk_gpio_fops, hw);
-				}
-			} else
-				proc_entry = proc_create_data(hw->dev->kobj.name,
-					S_IFREG | 0444, mtk_gpio_debug_root,
-					&mtk_gpio_fops, hw);
+static int mtk_gpio_init_procfs(void)
+{
+	mtk_gpio_debug_root = proc_mkdir("mtk_gpio", NULL);
+	if (!mtk_gpio_debug_root)
+		return -ENOMEM;
 
-			if (proc_entry)
-				proc_set_user(proc_entry, uid, gid);
-		}
-
-		if (gdesc)
-			pin += gdesc->gdev->chip->ngpio;
-
-	} while (gdesc);
-
+	gpio_device_find(NULL, mtk_gpio_add_proc_entry);
 	return 0;
 }
 
