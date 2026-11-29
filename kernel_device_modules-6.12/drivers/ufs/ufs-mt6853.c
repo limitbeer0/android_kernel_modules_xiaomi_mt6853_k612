@@ -205,24 +205,14 @@ static int mt6853_link_notify(struct ufs_hba *hba,
 	return ret;
 }
 
-static int mt6853_pwr_notify(struct ufs_hba *hba,
-			    enum ufs_notify_change_status stage,
-			    struct ufs_pa_layer_attr *dev_max,
-			    struct ufs_pa_layer_attr *agreed)
+static int mt6853_negotiate_pwr_mode(struct ufs_hba *hba,
+				     const struct ufs_pa_layer_attr *dev_max,
+				     struct ufs_pa_layer_attr *agreed)
 {
-	static const u16 timeout_attr[] = {
-		PA_PWRMODEUSERDATA0, PA_PWRMODEUSERDATA1, PA_PWRMODEUSERDATA2,
-		PA_PWRMODEUSERDATA3, PA_PWRMODEUSERDATA4, PA_PWRMODEUSERDATA5,
-	};
-	static const u32 timeout_value[] = {
-		0x1fff, 0xffff, 0x7fff, 0x1fff, 0xffff, 0x7fff,
-	};
 	struct mt6853_ufs_host *host = ufshcd_get_variant(hba);
 	struct ufs_host_params params;
-	int i, ret;
+	int ret;
 
-	if (stage != PRE_CHANGE)
-		return 0;
 	ufshcd_init_host_params(&params);
 	params.hs_rx_gear = host->hs_gear;
 	params.hs_tx_gear = host->hs_gear;
@@ -233,6 +223,24 @@ static int mt6853_pwr_notify(struct ufs_hba *hba,
 		return ret;
 	agreed->gear_rx = min(agreed->gear_rx, agreed->gear_tx);
 	agreed->gear_tx = agreed->gear_rx;
+	return 0;
+}
+
+static int mt6853_pwr_notify(struct ufs_hba *hba,
+			    enum ufs_notify_change_status stage,
+			    struct ufs_pa_layer_attr *agreed)
+{
+	static const u16 timeout_attr[] = {
+		PA_PWRMODEUSERDATA0, PA_PWRMODEUSERDATA1, PA_PWRMODEUSERDATA2,
+		PA_PWRMODEUSERDATA3, PA_PWRMODEUSERDATA4, PA_PWRMODEUSERDATA5,
+	};
+	static const u32 timeout_value[] = {
+		0x1fff, 0xffff, 0x7fff, 0x1fff, 0xffff, 0x7fff,
+	};
+	int i, ret;
+
+	if (stage != PRE_CHANGE)
+		return 0;
 	for (i = 0; i < ARRAY_SIZE(timeout_attr); i++) {
 		ret = ufshcd_dme_set(hba, UIC_ARG_MIB(timeout_attr[i]),
 				     timeout_value[i]);
@@ -481,6 +489,7 @@ static const struct ufs_hba_variant_ops mt6853_vops = {
 	.setup_clocks = mt6853_setup_clocks,
 	.hce_enable_notify = mt6853_hce_notify,
 	.link_startup_notify = mt6853_link_notify,
+	.negotiate_pwr_mode = mt6853_negotiate_pwr_mode,
 	.pwr_change_notify = mt6853_pwr_notify,
 	.device_reset = mt6853_device_reset,
 };
