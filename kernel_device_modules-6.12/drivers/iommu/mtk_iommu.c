@@ -35,6 +35,7 @@
 #include <linux/soc/mediatek/infracfg.h>
 #include <linux/arm-smccc.h>
 #include <asm/barrier.h>
+#include <soc/mediatek/cannon-iommu.h>
 #include <soc/mediatek/smi.h>
 #if IS_ENABLED(CONFIG_MTK_IOMMU_MISC_DBG)
 #include "../misc/mediatek/iommu/iommu_debug.h"
@@ -3392,6 +3393,54 @@ static int mtk_iommu_hw_resume(struct device *dev)
 
 	return 0;
 }
+
+/*
+ * Cannon's APU power backend can cycle the hardware while the IOMMU
+ * supplier still looks runtime-active. Verify the owner's real table after
+ * power-on, before starting a VPU. Do not cache a register read while off:
+ * zero there says nothing about the software domain's table.
+ * This targeted experiment restores only a missing/mismatched TTBR; the
+ * readback and subsequent VPU result determine whether this is sufficient.
+ */
+static DEFINE_MUTEX(cannon_apu_restore_lock);
+
+int mtk_iommu_cannon_apu_restore(struct device *consumer)
+{
+	struct mtk_iommu_data *data;
+	struct mtk_iommu_domain *dom;
+	u32 expected, before, after;
+	int ret = 0;
+
+	if (!consumer || !of_machine_is_compatible("xiaomi,cannon"))
+		return -ENODEV;
+	data = dev_iommu_priv_get(consumer);
+	if (!data || data->plat_data->m4u_plat != M4U_MT6853 ||
+	    data->plat_data->iommu_type != APU_IOMMU)
+		return -ENODEV;
+	dom = data->m4u_dom;
+	if (!dom || !dom->cfg.arm_v7s_cfg.ttbr)
+		return -ENXIO;
+
+	mutex_lock(&cannon_apu_restore_lock);
+	expected = dom->cfg.arm_v7s_cfg.ttbr;
+	before = readl(data->base + REG_MMU_PT_BASE_ADDR);
+	if (before != expected) {
+		writel(expected, data->base + REG_MMU_PT_BASE_ADDR);
+		after = readl(data->base + REG_MMU_PT_BASE_ADDR);
+		if (after != expected)
+			ret = -EIO;
+		else
+			mtk_iommu_tlb_flush(data, false);
+	} else {
+		after = before;
+	}
+	dev_info(data->dev,
+		 "cannon-apu-ttbr user=%s expected=%#x before=%#x after=%#x ret=%d\n",
+		 dev_name(consumer), expected, before, after, ret);
+	mutex_unlock(&cannon_apu_restore_lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(mtk_iommu_cannon_apu_restore);
 
 static int __maybe_unused mtk_iommu_runtime_suspend(struct device *dev)
 {

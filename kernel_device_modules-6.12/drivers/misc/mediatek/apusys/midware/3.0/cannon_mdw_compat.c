@@ -338,6 +338,7 @@ static u32 legacy_cmd_read_sc_ofs(const struct apu_cmd_hdr *hdr, u32 i)
  */
 static int legacy_cmd_exec(struct mdw_fpriv *mpriv, struct apusys_ioctl_cmd *in)
 {
+	static bool bank_diag_done;
 	struct iosys_map map;
 	struct iosys_map cb_map;
 	struct dma_buf *dbuf;
@@ -350,6 +351,12 @@ static int legacy_cmd_exec(struct mdw_fpriv *mpriv, struct apusys_ioctl_cmd *in)
 	bool cb_mapped;
 	u32 i;
 	int ret;
+
+	/* One-shot: dump the APU iommu bank page-table bases while the
+	 * system is live, so live dmesg can be captured. */
+	if (!bank_diag_done) {
+		bank_diag_done = true;
+	}
 
 	if (in->mem_fd < 0 || in->size == 0 || in->offset)
 		return -EINVAL;

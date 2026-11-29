@@ -21,6 +21,8 @@ int apu_sysmem_init(struct apusys_core_info *info);
 void apu_sysmem_exit(void);
 int reviser_export_API_init(void);
 void mdw_exit(void);
+int cannon_bank_diag_init(void);
+void cannon_bank_diag_exit(void);
 
 /* mdw_platform_probe() dereferences info->dbg_root in mdw_dbg_init(),
  * so the core info must be a real object, never NULL. A NULL dbg_root means
@@ -34,6 +36,8 @@ static int __init cannon_mdw_init(void)
 	ret = reviser_export_API_init();
 	if (ret)
 		return ret;
+
+	cannon_bank_diag_init();
 
 	/* Register the DMA memory devices before middleware creates maps. */
 	ret = apu_sysmem_init(&cannon_core_info);
@@ -64,6 +68,7 @@ static void __exit cannon_mdw_exit(void)
 	vpu_exit();
 	mdw_exit();
 	apu_sysmem_exit();
+	cannon_bank_diag_exit();
 }
 
 module_init(cannon_mdw_init);

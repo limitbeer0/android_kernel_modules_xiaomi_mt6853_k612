@@ -22,6 +22,8 @@
 #include <linux/pm_wakeup.h>
 #include "apusys_power.h"
 
+#include <soc/mediatek/cannon-iommu.h>
+
 /*
  * 6.12 port: the VPU power path calls the real APU power driver
  * (cannon_apu_power.ko, power/2.5/common/apu-driver.c, all EXPORT_SYMBOL):
@@ -121,6 +123,21 @@ int vpu_pwr_get_locked(struct vpu_device *vd, uint8_t boost)
 			goto err;
 		}
 		vd->state = VS_UP;
+	}
+
+	/*
+	 * Verify whether the APU power cycle lost the IOMMU page-table base
+	 * before the VPU starts walking it.
+	 */
+	ret = mtk_iommu_cannon_apu_restore(vd->dev);
+	if (ret) {
+		int off_ret = apu_device_power_off(adu(vd->id));
+
+		if (!off_ret)
+			vd->state = VS_DOWN;
+		pr_err("vpu%d: IOMMU restore failed %d, power off %d\n",
+		       vd->id, ret, off_ret);
+		goto err;
 	}
 
 	ret = vpu_kbuf_alloc(vd);
@@ -266,7 +283,14 @@ static void vpu_pwr_off_locked(struct vpu_device *vd, int suspend)
 	int adu_id = adu(vd->id);
 
 	vpu_cmd_clear(vd);
-	vpu_kbuf_free(vd);
+	/*
+	 * Keep the kernel-lib (kbuf) iova mapping across power cycles:
+	 * every unmap/remap churns the iommu page table and its secure
+	 * (type2) sync, and the vpu port then walks stale translations
+	 * for the whole segment.  main-prog/reset-vector, which are mapped
+	 * exactly once, never fault; mirror that lifetime here and let
+	 * vpu_exit_dev_mem() release it.
+	 */
 	vpu_met_pm_put(vd);
 
 	if (vd->state <= VS_DOWN) {
