@@ -143,3 +143,15 @@
   };
  };
 };
+
+/* The native Reviser v1 hardware backend matches the stock MT6853 block. */
+&{/apusys_reviser@19021000} {
+ compatible = "mediatek, mt6853-reviser";
+ status = "okay";
+ boundary = <3>;
+ default-dram = <1>;
+ iommus = <0x8c 0x602a2>;
+};
+&{/apusys_power/APUCB} {
+ mediatek,cannon-apuconn = <&cannon_apuconn>;
+};

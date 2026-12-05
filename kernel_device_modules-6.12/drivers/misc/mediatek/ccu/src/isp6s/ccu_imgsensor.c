@@ -4,6 +4,7 @@
  */
 
 #include <linux/types.h>
+#include <linux/export.h>
 #include "ccu_cmn.h"
 #include "ccu_imgsensor_if.h"
 #include "ccu_imgsensor.h"
@@ -93,3 +94,7 @@ void ccu_get_sensor_name(char **sensor_name)
 	sensor_name[4] =
 	g_ccu_sensor_info[IMGSENSOR_SENSOR_IDX_SUB2].sensor_name_string;
 }
+
+/* The sensor and CCU drivers may both be loadable modules. */
+EXPORT_SYMBOL_GPL(ccu_set_sensor_info);
+EXPORT_SYMBOL_GPL(ccu_set_current_fps);

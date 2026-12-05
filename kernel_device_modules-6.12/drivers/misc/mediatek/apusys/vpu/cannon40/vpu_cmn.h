@@ -64,6 +64,8 @@ struct vpu_driver {
 	/* power work queue */
 	struct workqueue_struct *wq;
 
+	bool cannon_reviser_held;
+
 	/* iova settings */
 	struct kref iova_ref;
 	struct device *iova_dev;
@@ -132,6 +134,8 @@ struct vpu_device {
 #ifdef CONFIG_PM_SLEEP
 	struct wakeup_source *pw_wake_lock;
 #endif
+
+	bool cannon_reviser_held;
 
 	/* iova settings */
 	struct vpu_iova iova_reset;

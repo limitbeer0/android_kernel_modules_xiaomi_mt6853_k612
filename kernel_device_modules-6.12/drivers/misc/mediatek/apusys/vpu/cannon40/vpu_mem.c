@@ -70,8 +70,10 @@ static int vpu_map_fixed_iommu(
 		for (off = 0; off < s->length; off += PAGE_SIZE) {
 			phys_addr_t pa = sg_phys(s) + off;
 
-			iommu_unmap(dom, (unsigned long)(cur + off),
-				    PAGE_SIZE);
+			/* Fresh ranges have no PTE; do not WARN on an empty unmap. */
+			if (iommu_iova_to_phys(dom, cur + off))
+				iommu_unmap(dom, (unsigned long)(cur + off),
+					    PAGE_SIZE);
 			ret = iommu_map(dom, (unsigned long)(cur + off), pa,
 					PAGE_SIZE, IOMMU_READ | IOMMU_WRITE,
 					GFP_KERNEL);
@@ -171,8 +173,12 @@ vpu_mem_alloc(struct platform_device *pdev,
 	iova = vpu_map_sg_to_iova(pdev, i->sgt.sgl, i->sgt.nents,
 		i->size, given_iova, &i->fixed_map);
 
-	if (!iova)
+	if (!iova) {
+		ret = -ENOMEM;
+		sg_free_table(&i->sgt);
+		i->sgt.sgl = NULL;
 		goto error;
+	}
 
 	i->m.va = (uint64_t)kva;
 	i->m.pa = (uint32_t)iova;

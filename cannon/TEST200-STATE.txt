@@ -1,0 +1,56 @@
+Cannon 6.12 checkpoint 2026-12-05: test200-r1 built, awaiting flash
+
+Latest measured image test199-r1:
+- Import FD with size=0 now succeeds and discovers 4096-byte extent.
+- Duplicate imports of one DMA-BUF have independent nonzero opaque cookies.
+- Both imports release correctly; forged cookie and repeat release rejected.
+- VPU DSDN is now running: successful commands every ~70ms, device time
+  ~12-13ms. VPU0 interrupts reached 1245; APU IOMMU faults remain 0.
+- Camera not fully stable: AI scene recognition subsequently crashes
+  camerahalserver fpipe.async at libneuron_adapter NotifyExecutionStart.
+- Tombstone: test199-20261205/camera-tombstone.txt. Full logs in that dir.
+
+Confirmed additional ABI gaps, fixed in test200-r1:
+1. Vendor libapu_mdw v1 memUnMapDeviceVa does NOT preserve returned
+   iova_size. Its UNMAP sends zero length. Release must use owned mapping
+   extent selected by DMA-BUF+cookie; zero user IOVA also accepted for FREE.
+2. Legacy MEM_FREE nr2 releases its owned mapping as 4.14 mdw_usr_mem_free
+   did; it must not unconditionally return EOPNOTSUPP.
+3. VPU5 apusysCmd_v1::wait polls apu_fence_hdr.fd, at offset 44+num_sc*4.
+   Previous shim executed work but left this FD zero. Wait failed and
+   Neuron failed its VPU algo-info query, then dereferenced null metadata.
+   test200-r1 validates fence-header extent and returns a real sync_file
+   for successfully completed device work, after output-cache handoff.
+   No fence returned on device failure; reserved FD installed only after
+   successful ioctl copyout; errors release file and FD reservation.
+4. Added result status/algo_ret/device-time logging (rate limited).
+
+Build test200-r1 passed: Clang13, 116 module dependencies, 15 boot tests,
+stock DTBO overlay and first-stage binding verification, diff whitespace.
+Device needs actual validation of completion FD and camera stability.
+Do NOT report camera fixed from VPU command success alone.
+
+Boot/environment:
+User manually flashed official MIUI14.0.6, then asked to restore old Rec2
+and disable vbmeta checks. These were completed and read back:
+Rec2 SHA256 1987b212b9d30b9a5257fbaf7346e19c66a43e49ef1edb1f69c0cad1a92a95a6
+vbmeta, vbmeta_system, vbmeta_vendor flags all 00000003.
+Recovery is OrangeFox (fox_cannon), ADB root available.
+Core Image unchanged 6.12.23-cannon-bringup+ #15, core HEAD0b7c8954d.
+Vendor last pushed HEAD1d8bd6d; current edits uncommitted and NOT pushed.
+Only limitbeer0 as commit author/committer, no coauthor.
+
+Current ADB key after official firmware restore:
+ADB_VENDOR_KEYS=C:/Users/Administor/.android/adbkey  (accepted)
+C:/adb/adb.exe -P 5038, serial pf6phuz565c685ws.
+WSL lei key is NOT accepted now. Port5037 daemon was stopped to avoid
+USB transport contention. No USBIP attach/bind needed; use Windows directly.
+Root shell framework Binder calls require /data/local/tmp/shell-exec.
+Host wrapper: /home/lei/cannon/K612/device-cannon/resume-20261127/shell-exec.
+
+Flashing: boot only, no temporary fastboot boot, never change signed DTBO,
+LK or preloader. From system reboot recovery, wait for recovery ADB, reboot
+bootloader, verify fastboot serial, flash boot, reboot. test199-r1 is a
+VPU milestone but has AI crash; test195 fallback physical display/wake good.
+Watchdog is 1800 seconds -> Recovery. Temporary svc power stayon usb was
+requested for camera testing; restore normal stay-awake setting at finish.

@@ -1,0 +1,32 @@
+2026-12-05 resume of test189 (source HEAD 1d8bd6d).
+
+Host connection:
+Windows C:/adb/adb.exe -P 5038 works directly. Default 5037 failed to start
+or reached a different ADB server. usbipd is no longer needed for the current
+Cannon connection. Keep the Windows 'adb -P 5038 server nodaemon' session alive.
+Original authorized Windows adbkey also worked with WSL ADB_VENDOR_KEYS.
+
+Test190: Clang 13 build and boot/package checks passed, 116 modules.
+Booted MIUI with root ADB and sys.boot_completed=1. Camera logs saved under
+/home/lei/cannon/test190-20261205/test190/.
+Preboot walk: ias=34 oas=35 quirks=0xb, low_reset=0,
+high_reset=0xb82f0000, TTBR expected/actual=0x42c80000.
+Raw APU faults: int_id=0x5000000 raw_va=0x7da00010, then
+int_id=0x1000000 raw_va=0x60000010. CTRL=0x1022 MISC=0xa000a DCM=0.
+VPU timeout: resetvec=0x7da00000, CTRL=0xc4080000, RST=0,
+DEFAULT0/1=0x11080000/0x42, INT/CTL_INT=0xffffffff/0, INFO17=0.
+
+Code finding: standalone cannon_mdw_init calls reviser_export_API_init but
+never registers the Reviser platform driver/power callback. The stock 4.14
+callback sets VPU boundary=3 at APU power-on through MTK_SIP_APUSYS_CONTROL.
+
+Test191: adds Cannon-only per-VPU boundary restore before DSP DMA.
+Uses the stock secure ABI: op2 reads control offset 0x310+4*core into a1;
+op0 sets only this core's nibble=3, leaving every other nibble=0xf (no change).
+Checks SMC status and reads back boundary bits. Stops the VPU start on failure.
+No direct writes to secure MMIO; no low/high alias mappings.
+Includes the test190 raw fault and VPU timeout diagnostics.
+Build, 15 boot tests, stock DTBO merge and 116 module dependency checks passed.
+Flashed test191 boot only. Physical camera validation is still pending.
+Images and build logs: /home/lei/cannon/test191-20261205/.
+Current core kernel remains 0b7c8954d. No DTBO/LK/preloader changes.

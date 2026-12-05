@@ -1,0 +1,39 @@
+Cannon test202-r1 / 2026-12-05
+===========================
+Running boot: test202-r1.img, SHA256
+29ee3e28cc783c3d2a91fcf3e0b793473ca801b8b035067a7ccea6a673c372d3
+6.12.23-cannon-bringup+ #15 core Image unchanged. Vendor uncommitted atop1d8bd6d.
+116 module dependencies,15 boot tests and stock signed DTBO merge passed.
+Flashed boot only through Fastboot; no LK/DTBO/preloader changes.
+
+Exposure fix:
+imgsensor.c used #ifdef CONFIG_MTK_CCU while CONFIG_MTK_CCU=m, compiling
+sensor-info/FPS reporting out. Changed four guards to IS_REACHABLE and
+exported ccu_set_sensor_info/ccu_set_current_fps from CCU module.
+Cannon derives physical I2C ID from adapter DT property id, never adapter.nr
+or the obsolete private mt_i2c layout. Report only after successful open.
+Runtime verified sensor0=s5kgm1stofilm_mipi_raw, slave0x20, physicalI2C2.
+User repeated2-second rear-cover/uncover test on202 and confirmed
+brightness recovers promptly (亮度恢复及时). This is a real tested improvement.
+AE step logs saved in test202-20261205/ae-step.txt. Continuous AE stats
+and exposure updates observed; vendor ResultPool10ms workaround warning
+still exists and must not be interpreted alone as frozen sensor exposure.
+
+Mode switching still broken:
+201 camera teardown SIGABRT fdsan close FD0 via freeVirtBuf_legacy ->
+CamsvStatisticPipe::destroyInstance -> PDOBufMgrImp destructor.
+202 raw tap photo->video at device uptime437: camera957 crashed SIGSEGV
+in linker64 find_libraries during GLES_meow dlopen on FEATURE_VIDHANCE.
+New HAL11044 spawned. Thus multiple concrete faults, do not claim one cause.
+PDO CAMSV pipe also spams FSM_CHECK current0x5 target0x8/deque failure.
+ION_FREE failures observed. IMem debug properties set temporarily1.
+Active IMem uprobes group/trace-instance cannon_imem202 tracks actual
+alloc/result/free/unmap descriptor FD/VA/handle; remove after analysis.
+No vendor blobs modified. Do not suppress fdsan or fake completion.
+
+Host/device: C:/adb/adb.exe -P5038, serialpf6phuz565c685ws,
+ADB_VENDOR_KEYS=C:/Users/Administor/.android/adbkey. WSL key unauthorized.
+Watchdog1800s returns Recovery. Rec2/vbmeta flags restored as inTEST201.
+Evidence /home/lei/cannon/test202-20261205. Ongoing logcat PIDs9528(mode),
+AE8642 stopped. Trace script/data under/data/local/tmp.
+No commit/push yet; only limitbeer0 identity allowed.

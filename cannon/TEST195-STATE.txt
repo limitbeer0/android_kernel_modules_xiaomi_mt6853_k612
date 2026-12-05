@@ -1,0 +1,28 @@
+2026-12-05 test194/test195
+
+Test194 booted with ADB/root and sys.boot_completed=1, but baseline detected
+MM IOMMU translation faults starting at3.995s. Camera was automatically skipped.
+The removed empty-unmap warnings cut VPU probe time from roughly30s to<4s.
+This exposed a startup/cache sensitivity; test193's apparent display stability
+was not sufficient proof of a complete fix. Do not treat test194 as usable.
+Full initial boot log now retained: /home/lei/cannon/test194-20261205/early-dmesg.txt.
+
+All domains share TTBR0x42c80000. First allocator is MM (0,0), domain2.
+Boot logs explicitly show type2 reply1 -> coherent_walk=true. ARM-v7s then
+skips DMA mapping and every PTE cache clean. The original MT6853 4.14 config
+uses NS|NO_PERMS|TLBI_ON_MAP, and does NOT set NO_DMA; its PTE writes are synced.
+A type2 service response alone does not establish hardware cache coherence.
+
+Test195 changes only this decision relative to test194: on Cannon+MT6853,
+coherent_walk=false even when the type2 service reports1. Keep secure service
+registration, share region handling and all other machines unchanged. The
+normal ARM-v7s allocator and PTE update code will now perform DMA cache sync.
+This is a measured hypothesis until display and VPU results are captured.
+Clang13 build,15 boot tests,116 modules and signed stock DTBO merge checks pass.
+Test195 boot flashed successfully. Awaiting boot and camera tests.
+Image and logs: /home/lei/cannon/test195-20261205/.
+
+Test194 baseline VPU IOVAs show core0 work=0x381fe0000, iram=0x381fd0000,
+command buffers0x381fce000/0x381fcc000/0x381fca000. Core1 also in boundary3.
+Static reset/main/kernel/preload maps remain in boundary3. Reviser power-on
+restore is retained. No DTBO/LK/preloader writes in any test.

@@ -1,0 +1,39 @@
+2026-12-05 test191/test192 follow-up
+
+Windows ADB reliable setup:
+  ADB_VENDOR_KEYS=\\wsl.localhost\Ubuntu\home\lei\.android\adbkey
+  C:/adb/adb.exe -P 5038 ...
+Apply that environment in each shell that might start the ADB server.
+The accepted key is the WSL lei key, not the Windows default key.
+Unbound both Recovery (22d9:2765) and normal (18d1:4ee7) usbipd overrides.
+Normal Windows ADB now connects directly; no USB transfer needed.
+
+Test191 measured success: secure Reviser core0 context offset 0x310 went
+before=0 after=3 status=0 on every power-up. Fault raw_va now includes 0x600
+(address bits 33:32 = 3); prior low reset-vector faults disappear.
+VPU boot still returns -110; fault addresses now include boundary-3 work buffer.
+VPU IRQ counts still 0. Captures: /home/lei/cannon/test191-20261205/test191/.
+
+Found second concrete regression: original 4.14 DT encodes VPU fake CODE port
+0x2a0 without modern domain bits. 6.12 interpreted it as domain0. A dynamic
+command buffer was mapped below 4G (e.g. 0xfb5be000) despite hardware boundary3.
+The original MT6853 mt_iommu_plat.h maps fake CODE into 0x370000000..0x3825fffff.
+
+Test192 maps exactly that legacy port to native region8 in get_domain_id,
+Cannon+MT6853+APU only. Uses the consumer's actual plat_data for the APU check,
+including calls from device_group which pass the shared list's first MM device.
+Explicit modern domain encodings, all other ports and MM clients unchanged.
+No speculative DATA/VLM remaps. Preboot diagnostics now query main at 0x7db00000.
+Build, 15 boot tests, stock DTBO merge and 116 module dependency checks passed.
+Test192 flashed successfully via Windows fastboot; awaiting boot/camera validation. Only boot flashing is authorized/used.
+Do not flash unflashed-candidate.img: it predates the shared group correction.
+
+Test192 regression: user reported backlight only. MM IOMMU 14016000 reports
+larb1/port1 translation faults starting at uptime35s; display heap maps fail
+(tab0, dom0). VPU dynamic addresses correctly move above4G (0x381dbe000),
+but test192 is NOT usable. Restored test191 boot via fastboot; reverted
+source mtk_iommu.c to test191 (backup: test192/mtk_iommu-failed-test192.c).
+Camera was not tested on test192 after detecting display regression.
+Additional inconsistency found: MTK heaps read domain directly from fwspec
+ids, while test192 overrides only get_domain_id. A future candidate should
+normalize the legacy fwspec once so grouping, allocation and heap caching agree.
