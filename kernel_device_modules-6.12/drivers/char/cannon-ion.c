@@ -31,6 +31,10 @@
 struct cannon_handle {
 	struct dma_buf *buffer;
 	unsigned int references;
+	struct cannon_client *owner;
+	int id;
+	/* Pending re-check node while fd-anchored: see handle_put(). */
+	struct list_head anchor;
 };
 
 #define CANNON_ION_NAME_LEN 48
@@ -64,6 +68,14 @@ static struct delayed_work cannon_debug_work;
 static bool cannon_debug_stopping;
 static struct device *cannon_dma_devs[24];
 
+/* Handles whose ioctl references reached zero while at least one shared
+ * dmabuf fd is still alive. Stock 4.14 ION anchors the handle kref to the
+ * shared fd, so ion_free on such a handle must keep succeeding until every
+ * fd is closed. We keep the idr entry and let the collector reap it once
+ * file_count drops to the residual pins. */
+static LIST_HEAD(cannon_anchor_list);
+static struct cannon_debug *cannon_debug_find(struct dma_buf *buffer);
+
 static void cannon_debug_free(struct cannon_debug *entry)
 {
 	bool pinned = !!entry->table;
@@ -81,6 +93,9 @@ static void cannon_debug_free(struct cannon_debug *entry)
 static void cannon_debug_collect(struct work_struct *work)
 {
 	struct cannon_debug *entry, *next;
+	struct cannon_handle *handle, *hnext;
+	struct cannon_client *client;
+	bool busy;
 
 	mutex_lock(&cannon_debug_lock);
 	list_for_each_entry_safe(entry, next, &cannon_debug_list, list) {
@@ -89,7 +104,35 @@ static void cannon_debug_collect(struct work_struct *work)
 		list_del(&entry->list);
 		cannon_debug_free(entry);
 	}
-	if (!list_empty(&cannon_debug_list) && !READ_ONCE(cannon_debug_stopping))
+	/* Reap fd-anchored handles once every shared fd is closed. The
+	 * residual file_count is our kref plus an optional debug pin, so
+	 * both must be accounted. client->lock is otherwise taken only by
+	 * the ioctl path; trylock keeps the lock order acyclic and simply
+	 * defers contested entries to the next cycle. */
+	list_for_each_entry_safe(handle, hnext, &cannon_anchor_list, anchor) {
+		struct cannon_debug *pin;
+		unsigned long residual = 1;
+		struct cannon_handle *check;
+
+		pin = cannon_debug_find(handle->buffer);
+		if (pin)
+			residual++;
+		if (file_count(handle->buffer->file) > residual)
+			continue;
+		client = handle->owner;
+		if (!mutex_trylock(&client->lock))
+			continue;
+		check = idr_find(&client->handles, handle->id);
+		if (check == handle && !handle->references) {
+			list_del_init(&handle->anchor);
+			idr_remove(&client->handles, handle->id);
+			dma_buf_put(handle->buffer);
+			kfree(handle);
+		}
+		mutex_unlock(&client->lock);
+	}
+	busy = !list_empty(&cannon_debug_list) || !list_empty(&cannon_anchor_list);
+	if (busy && !READ_ONCE(cannon_debug_stopping))
 		schedule_delayed_work(&cannon_debug_work, msecs_to_jiffies(200));
 	mutex_unlock(&cannon_debug_lock);
 }
@@ -444,8 +487,24 @@ static void handle_put(struct cannon_client *client, int id)
 {
 	struct cannon_handle *handle = idr_find(&client->handles, id);
 
-	if (--handle->references)
+	if (!handle)
 		return;
+	/* A repeated free of an fd-anchored handle is a no-op success, like
+	 * stock 4.14 where the fd holds the last handle kref. */
+	if (handle->references && --handle->references)
+		return;
+	if (file_count(handle->buffer->file) > 1) {
+		mutex_lock(&cannon_debug_lock);
+		if (list_empty(&handle->anchor))
+			list_add_tail(&handle->anchor, &cannon_anchor_list);
+		schedule_delayed_work(&cannon_debug_work, msecs_to_jiffies(200));
+		mutex_unlock(&cannon_debug_lock);
+		return;
+	}
+	mutex_lock(&cannon_debug_lock);
+	if (!list_empty(&handle->anchor))
+		list_del_init(&handle->anchor);
+	mutex_unlock(&cannon_debug_lock);
 	idr_remove(&client->handles, id);
 	dma_buf_put(handle->buffer);
 	kfree(handle);
@@ -471,9 +530,14 @@ static int handle_add(struct cannon_client *client, struct dma_buf *buffer)
 		return -ENOMEM;
 	handle->buffer = buffer;
 	handle->references = 1;
+	INIT_LIST_HEAD(&handle->anchor);
 	id = idr_alloc(&client->handles, handle, 1, 0, GFP_KERNEL);
-	if (id < 0)
+	if (id < 0) {
 		kfree(handle);
+		return id;
+	}
+	handle->owner = client;
+	handle->id = id;
 	return id;
 }
 
@@ -820,10 +884,14 @@ static int ion_release(struct inode *inode, struct file *file)
 	struct cannon_handle *handle;
 	int id;
 
+	mutex_lock(&cannon_debug_lock);
 	idr_for_each_entry(&client->handles, handle, id) {
+		if (!list_empty(&handle->anchor))
+			list_del_init(&handle->anchor);
 		dma_buf_put(handle->buffer);
 		kfree(handle);
 	}
+	mutex_unlock(&cannon_debug_lock);
 	idr_destroy(&client->handles);
 	kfree(client);
 	return 0;
