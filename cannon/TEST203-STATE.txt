@@ -1,0 +1,46 @@
+Cannon test203 / 2026-12-05 (session 3312037f 继续)
+====================================================
+Running: test203.img SHA256 dd506cff8dd2974cc1bd03d59443935c18ccb1cfabb4e53c1b544c9f3aab462c
+Boot OK (expdb native-02 shows full boot, 30min+). Watchdog 1800s expired -> Recovery
+at ~30min is BY DESIGN (bounded kernel keepalive, no userspace takeover); not a crash.
+
+Commit: c9fab76 cannon-ion fd-anchored handles (stock 4.14 semantics). Pushed? no -> push.
+Backup before flash: /data/local/tmp/boot-test202r1.bak (sha 84c8b7f5...).
+NOTE: adb reboot from 6.12 system lands in Recovery (misc), matches TEST201 note.
+USB enumeration after reboot is slow/unreliable (6-40min offline); device visible on
+-P 5038 server only sometimes, default server other times. Replug/server restart helps.
+
+Crash A retest (shell-exec wrapped am STILL<->VIDEO x4):
+- camerahalserver died again: fdsan SIGABRT close fd 593, tid 3ATHREAD.
+- Backtrace: PDOBufMgrImp::~PDOBufMgrImp -> CamsvStatisticPipe::destroyInstance
+  -> freeVirtBuf_legacy+504 -> ion_share_close -> ion_close -> close -> fdsan.
+- ion_free no longer fails at the crash buffer (fd-anchor fix works; EINVAL
+  double-free path gone). But freeVirtBuf_legacy NORMAL teardown always calls
+  ion_share_close(buf->fd) (imem-free.asm 0x588c path: ion_munmap ->
+  ion_share_close -> ion_free). fdsan aborts because another component still
+  holds buf->fd in android::unique_fd.
+- Upstream cause: CamsvStatisticPipe FSM stuck [deque]op cur:0x5 tar:0x8(2),
+  13242 FSM_CHECK spams; PDOBufMgr dequeueHwBuf never succeeds (bDequed(0)
+  SttPipe(0x0)). Never streams -> teardown order differs from stock -> double
+  close visible to fdsan. On stock the stat pipe reaches proper states.
+- Kernel side: camsv*_legacy DT nodes bound to camera-isp driver; P1 CAM_A
+  streams fine; zero kernel camsv/sv messages -> sv pipe never started by
+  userspace, or kernel sv path silent. camera_isp.c has CAMSV irq handlers +
+  camsvN_legacy compatibles.
+
+Conclusion: ion fix is necessary but not sufficient. fdsan crash A is a
+SYMPTOM of CamsvStatisticPipe FSM never entering deque-able state. Next:
+1. Find why FSM cur=0x5 tar=0x8: which userspace start step failed before
+   first FSM_CHECK (grep logcat before 00:02:02.682 for sv pipe open/config).
+2. Check kernel sv streamon path (camera_isp.c CAMSV ioctl handlers) receives
+   anything; add pr_info tracing in sv ioctl path if silent.
+3. After stat pipe streams correctly, re-verify crash A disappears naturally.
+4. Crash B (GLES_meow dlopen SIGSEGV find_libraries fault 0x7197a0a020,
+   FEATURE_VIDHANCE thread) separate, untouched today.
+
+Evidence: /home/lei/cannon/test203-20261205/ (logcat-b.txt 80MB, expdb-decoded,
+dmesg). Device files under /data/local/tmp/test203/.
+Binder: shell commands MUST use /data/local/tmp/shell-exec wrapper (TEST201);
+raw am/input/monkey/screencap fail (translate fd failed / hang) - NOT a new
+regression, known limitation.
+Tombstones 30/31 (test202-r1 era) pulled to test202-20261205/.
