@@ -126,6 +126,29 @@ static int apu_cb_probe(struct platform_device *pdev)
 		return -ENODEV;
 	}
 
+	if (of_machine_is_compatible("xiaomi,cannon")) {
+		struct device_node *np;
+		struct platform_device *conn;
+		struct device_link *link;
+
+		np = of_parse_phandle(dev->of_node, "mediatek,cannon-apuconn", 0);
+		if (!np)
+			return -EINVAL;
+		conn = of_find_device_by_node(np);
+		of_node_put(np);
+		if (!conn)
+			return -EPROBE_DEFER;
+		if (!platform_get_drvdata(conn)) {
+			platform_device_put(conn);
+			return -EPROBE_DEFER;
+		}
+		link = device_link_add(dev, &conn->dev,
+			DL_FLAG_PM_RUNTIME | DL_FLAG_AUTOREMOVE_CONSUMER);
+		platform_device_put(conn);
+		if (!link)
+			return -EINVAL;
+	}
+
 	ad = devm_kzalloc(dev, sizeof(*ad), GFP_KERNEL);
 	if (!ad)
 		return -ENOMEM;

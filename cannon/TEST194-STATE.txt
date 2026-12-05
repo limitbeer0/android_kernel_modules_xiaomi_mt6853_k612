@@ -1,0 +1,46 @@
+2026-12-05 test193/test194 state
+
+Test193 fixes test192's inconsistent domain selection by normalizing the
+Cannon legacy APU CODE fwspec 0x2a0 -> 0x802a0 in probe_device before grouping.
+Domain geometry and native MTK heap caches now see the same explicit domain8.
+No change to MM ports, non-Cannon devices or explicit modern IDs.
+Test192 get_domain_id override is NOT present in the current source.
+
+Test193 booted MIUI. Captures in /home/lei/cannon/test193-20261205/test193-ready/.
+No MM IOMMU/display heap map errors in the sampled baseline and post-camera
+logs. Screenshots show camera preview, then full MIUI desktop after HOME and
+sleep/wake. This verifies rendered output, not physical panel observation.
+VPU still fails its boot handshake with -110 and IRQ count0.
+Reviser restored0->3 successfully; reset/main software translations valid:
+0x37da00000->0xb82f0000 and 0x37db00000->0xb83f0000.
+Faults remain at boundary3 VA0, 0x37feff000 and 0x374766000.
+Core1 dynamic command mapping now reports0x381dbe000.
+
+Live LK-injected VPU0 DT captured in test193-20261205/live-vpu0-dt/:
+  reset-vector 7da00000 100000 0
+  main-prog 7db00000 300000 100000
+  kernel-lib 7de00000 500000 ffffffff
+  work-buf 0 12000 ffffffff
+  iram-data 0 10000 b40000
+  algo 0 340000 800000
+  bin-phy-addr b82f0000, bin-size1510000, img-head b61000, pre-bin b6c000.
+LK does add iram/algo/firmware properties; source comments claiming they do
+not exist describe the static pre-LK DT and must not be read as runtime facts.
+VPU_XOS=1 is hard-coded correctly, not another removed Kconfig issue.
+
+Test194 builds on test193, no new domain or firmware layout changes:
+- unmap a fixed IOVA page only if a translation exists (avoid thousands of
+  WARN_ONs while mapping a fresh firmware segment; preserve initial logs).
+- return-ENOMEM and release the SG table when vpu_mem_alloc mapping fails;
+  the old path returned0 after failure.
+- log actual work/IRAM IOVAs and software translations, INFO19/INFO21 before
+  releasing the DSP; retain timeout/fault diagnostics.
+Clang13 build,15 boot tests,116 module dependencies,stock DTBO merge passed.
+Test194 boot flashed successfully, awaiting post-boot verification.
+All boot flashes only; no DTBO/LK/preloader changes. Changes not yet committed.
+
+Windows ADB: set ADB_VENDOR_KEYS=\\wsl.localhost\Ubuntu\home\lei\.android\adbkey
+and use C:/adb/adb.exe -P5038. No usbipd required. Root shell uses su SELinux
+context; framework commands (am,input,dumpsys,screencap) must run through
+/data/local/tmp/shell-exec OUTPUT_LOG COMMAND ARGS to get shell credentials.
+Direct root screencap can hang/return empty output due to Binder restrictions.

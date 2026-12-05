@@ -1,0 +1,43 @@
+Cannon 6.12 / 2026-12-05 / test198-r1 flashed; AVB environment restored; boot test in progress
+
+Latest measured device result: test197.
+- Native Reviser probes, maps VLM backing IOVA 0x304000000 size 12MiB.
+- Native PM callback configures boundary/default DRAM/INIT_IP.
+- VPU boot/debug handshakes now complete; VPU0 IRQ counts 5 -> 15.
+- No APU IOMMU faults during camera attempts.
+- Failure moved to algorithm vpu_lib_d2d_dsdnblnv12 D2D_EXT, timeout -110.
+- test195 physical display, touch, sleep/wake confirmed normal by user.
+- Camera continuous preview NOT fixed or verified yet.
+
+New in test198-r1:
+- Legacy VPU execute acquires/frees native VLM contexts, selects Reviser
+  context before command as 4.14 midware/1.1/mdw_sched.c does.
+- Shared nonzero mem_ctx groups retain one context until last subcommand.
+- Serializes context selection and execution across legacy file sessions.
+- Tracks only request-referenced settings/plane DMA-BUF mappings; flushes
+  before device execution and invalidates after it. No unrelated buffers.
+- Command DMA-BUF begin/end CPU ownership, FD code buffer size bounds,
+  subcommand offset checks, malformed request buffer/plane count checks.
+- VPU power acquisition failure now propagates actual error, not success.
+- Timeout mailbox dump captures live DSP command/entry/IRAM/settings state.
+
+Source: kernel_device_modules-6.12 in android_kernel_modules_xiaomi_mt6853_k612.
+Last pushed vendor commit 1d8bd6d. Current changes uncommitted, NOT pushed.
+Core kernel unchanged 0b7c8954d, Image 6.12.23-cannon-bringup+.
+
+User manual official firmware flash finished. First test198-r1 boot had no USB.
+User requested restoration of Rec2 and AVB disable. Restored Rec2, booted it,
+verified full recovery SHA256 against original file: 1987b212b9d30b9a5257fbaf
+7346e19c66a43e49ef1edb1f69c0cad1a92a95a6. Read all three vbmeta flags
+from device: 00000003. Recovery ADB root works, pstore was empty.
+Rebooted system for test198-r1. Boot image was retained during recovery restore.
+Only flash boot after manual firmware operation finishes; never fastboot boot.
+Stock signed DTBO / LK / preloader unchanged by our tests.
+Fallback physically validated image: /home/lei/cannon/test195-20261205/test195.img
+Windows ADB: C:/adb/adb.exe -P 5038, ADB_VENDOR_KEYS WSL lei ~/.android/adbkey.
+Serial pf6phuz565c685ws. Root shell Binder operations require shell-exec wrapper.
+
+Recovery/AVB restoration completed and system USB is now 18d1:4ee7.
+ADB is unauthorized after official firmware refresh. Pending phone RSA approval.
+Old default-port5037 server grabbed the USB transport; stopped both daemons
+and restarted Windows5038 with WSL lei adbkey, now unauthorized transport1.

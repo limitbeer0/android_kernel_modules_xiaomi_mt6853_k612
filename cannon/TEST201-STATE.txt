@@ -1,0 +1,56 @@
+Cannon 6.12 / 2026-12-05 / test201 RUNNING, source uncommitted
+
+Measured progress today:
+197: Full native Reviser VLM/PM/IP init made VPU boot. APU faults zero.
+198-r1: Real VLM contexts/cache handoff added; exposed invalid -1 image IOVAs.
+199-r1: Legal IMPORT(fd,size=0) fixed, real length inferred, nonzero opaque
+cookies. Repeated imports independently release; forged/repeated release fail.
+VPU DSDN now completes ~10-13ms, but VPU5 AI caused null metadata crash.
+200-r1: Vendor v1 UNMAP omits iova_size; release now uses owned extent.
+MEM_FREE releases an actual owned cookie mapping. Added genuine completed
+sync_file FD for fence-exec graphs, installed after successful copyout.
+AI algo-info queries now succeed (apu_lib_apunn ~294us); full inference
+was timing out because a two-subcommand pack was executed serially on VPU0.
+201: Added two-engine parallel dispatch for exactly two VPU subcommands
+sharing a nonzero pack_id. Prepare caller FDs, request snapshots, VLM contexts
+and input cache flushes before either worker starts; send on VPU0 and VPU1
+via system_unbound_wq, join BOTH, then invalidate output, copy results and
+release resources. Shared mem_ctx retained when requested; each independent
+context preserved otherwise. Does not report success for hardware errors.
+
+Observed on test201:
+- Actual graph flags=2 pack=1/1 memctx=0/0 -> VPU0/VPU1 context0/context1.
+- apu_lib_apunn both cores ret=0 status=0 algret=0, about16ms per inference.
+- At uptime200s IRQ counts VPU0=513 VPU1=509, APU IOMMU=0.
+- camerahalserver PID944 remains alive through this test window.
+- Awaiting physical continuous-preview confirmation; no claim camera fully
+  fixed. Next: photo/save/camera-reopen and wake tests, verify logs and files.
+- One Android System build-consistency popup was visible over camera and
+  was dismissed using input tap540,1330. Camera AI mode is enabled.
+
+Artifacts: /home/lei/cannon/test201-20261205, plus test199 and test200 dirs.
+Build: 116 module deps +15 boot tests +stock DTBO merge passed with Clang13.
+Boot201 SHA256 c5553f14293ff5455414da288de2f25906b75965ef61f73368ed1e2136f5cc07
+Core Image unchanged 6.12.23-cannon-bringup+ #15 / core HEAD0b7c8954d.
+Last pushed vendor commit1d8bd6d. Current sources NOT committed/pushed.
+Only limitbeer0 author/committer; no coauthor. No subagents spawned.
+
+Device/host:
+C:/adb/adb.exe -P5038, serial pf6phuz565c685ws.
+ADB_VENDOR_KEYS=C:/Users/Administor/.android/adbkey (accepted).
+WSL lei key unauthorized after user reinstalled official firmware.
+Stop conflicting5037 daemon if it grabs USB. No USBIP needed.
+Shell uid0 SELinux su; Binder calls require /data/local/tmp/shell-exec wrapper.
+
+Rec2 restored, SHA256 1987b212b9d30b9a5257fbaf7346e19c66a43e49ef1edb1f69c0cad1a92a95a6.
+Official MIUI14.0.6 vbmeta/system/vendor flags read back00000003.
+Never modify signed DTBO/LK/preloader. No fastboot boot; flash boot only.
+For test201, wrote boot via root DD after verifying device=cannon and
+/dev/block/by-name/boot->/dev/block/sdc41 size67108864. Backed up full prior
+boot at test201-20261205/boot-before-test201.img, wrote+fsync then readback
+4660x4096 bytes and verified SHA256. ADB normal reboot from diagnostic6.12
+landed in Recovery; pstore ended old200 uptime627 with orderly shutdown
+command shell, not a new201 panic. From Rec2 normal adb reboot started201.
+Thus root write works, but regular6.12 reboot command needs later investigation.
+Watchdog1800s returns Recovery. Temporary stayon USB should be restored when
+ending active camera testing. test195 fallback physically display/wake validated.

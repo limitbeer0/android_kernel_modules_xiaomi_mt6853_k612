@@ -24,7 +24,7 @@
 #include <linux/compat.h>
 #endif
 
-#ifdef CONFIG_MTK_CCU
+#if IS_REACHABLE(CONFIG_MTK_CCU)
 #include "ccu_imgsensor_if.h"
 #endif
 
@@ -160,8 +160,8 @@ MINT32 imgsensor_sensor_open(struct IMGSENSOR_SENSOR *psensor)
 	struct IMGSENSOR_SENSOR_INST *psensor_inst = &psensor->inst;
 	struct SENSOR_FUNCTION_STRUCT *psensor_func =  psensor->pfunc;
 
-#ifdef CONFIG_MTK_CCU
-	struct ccu_sensor_info ccuSensorInfo;
+#if IS_REACHABLE(CONFIG_MTK_CCU)
+	struct ccu_sensor_info ccuSensorInfo = {0};
 	enum IMGSENSOR_SENSOR_IDX sensor_idx = psensor->inst.sensor_idx;
 	struct i2c_client *pi2c_client = NULL;
 #endif
@@ -218,18 +218,37 @@ MINT32 imgsensor_sensor_open(struct IMGSENSOR_SENSOR *psensor)
 			imgsensor_oc_interrupt(IMGSENSOR_HW_POWER_STATUS_ON);
 #endif
 
-#ifdef CONFIG_MTK_CCU
-		ccuSensorInfo.slave_addr =
-		    (psensor_inst->i2c_cfg.msg->addr << 1);
-		ccuSensorInfo.sensor_name_string =
-		    (char *)(psensor_inst->psensor_list->name);
-		pi2c_client = psensor_inst->i2c_cfg.pinst->pi2c_client;
-		if (pi2c_client)
-			ccuSensorInfo.i2c_id = (((struct mt_i2c *)
-				i2c_get_adapdata(pi2c_client->adapter))->id);
-		else
+#if IS_REACHABLE(CONFIG_MTK_CCU)
+		if (ret == ERROR_NONE && psensor_inst->i2c_cfg.pinst) {
+			ccuSensorInfo.slave_addr = psensor_inst->i2c_cfg.msg->addr << 1;
+			ccuSensorInfo.sensor_name_string =
+				(char *)psensor_inst->psensor_list->name;
+			pi2c_client = psensor_inst->i2c_cfg.pinst->pi2c_client;
 			ccuSensorInfo.i2c_id = -1;
-		ccu_set_sensor_info(sensor_idx, &ccuSensorInfo);
+			if (pi2c_client && pi2c_client->adapter) {
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+				u32 hw_id;
+
+				/* CCU consumes a physical controller ID, not Linux's
+				 * dynamically assigned adapter number. The 6.12
+				 * mtk_i2c private layout also differs from mt_i2c.
+				 */
+				if (!of_property_read_u32(pi2c_client->adapter->dev.of_node,
+					"id", &hw_id) && hw_id <= 9)
+					ccuSensorInfo.i2c_id = hw_id;
+				else
+					pr_warn("cannon-ccu-sensor: no controller ID for %s\n",
+						dev_name(&pi2c_client->adapter->dev));
+#else
+				ccuSensorInfo.i2c_id = ((struct mt_i2c *)
+					i2c_get_adapdata(pi2c_client->adapter))->id;
+#endif
+			}
+			ccu_set_sensor_info(sensor_idx, &ccuSensorInfo);
+			pr_info("cannon-ccu-sensor: sensor=%d name=%s addr=%#x hw_i2c=%d\n",
+				sensor_idx, ccuSensorInfo.sensor_name_string,
+				ccuSensorInfo.slave_addr, ccuSensorInfo.i2c_id);
+		}
 #endif
 
 		imgsensor_mutex_unlock(psensor_inst);
@@ -1983,7 +2002,7 @@ static inline int adopt_CAMERA_HW_FeatureControl(void *pBuf)
 					pFeatureCtrl->FeatureId,
 					(unsigned char *)pFeaturePara,
 					(unsigned int *)&FeatureParaLen);
-#ifdef CONFIG_MTK_CCU
+#if IS_REACHABLE(CONFIG_MTK_CCU)
 		if (pFeatureCtrl->FeatureId == SENSOR_FEATURE_SET_FRAMERATE)
 			ccu_set_current_fps((int32_t)psensor->inst.sensor_idx,
 			*((int32_t *) pFeaturePara));

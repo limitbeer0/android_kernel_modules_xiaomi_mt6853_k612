@@ -13,6 +13,7 @@
 
 #include "vpu_cfg.h"
 #include "vpu_hw.h"
+#include <linux/iommu.h>
 
 #include <linux/irq.h>
 #include <linux/slab.h>
@@ -783,6 +784,13 @@ int vpu_execute_d2d(struct vpu_device *vd, struct vpu_request *req)
 	/* Error handling */
 	if (ret) {
 		req->status = VPU_REQ_STATUS_TIMEOUT;
+		pr_err("cannon-vpu-d2d%d: cmd=%x irq=%x state=%x info00=%x info01=%x entry=%x iram=%x buffers=%x/%x settings=%x/%x\n",
+			vd->id, cmd, vpu_reg_read(vd, XTENSA_INT),
+			vpu_reg_read(vd, XTENSA_INFO17),
+			vpu_reg_read(vd, XTENSA_INFO00), vpu_reg_read(vd, XTENSA_INFO01),
+			vpu_reg_read(vd, XTENSA_INFO16), vpu_reg_read(vd, XTENSA_INFO19),
+			vpu_reg_read(vd, XTENSA_INFO12), vpu_reg_read(vd, XTENSA_INFO13),
+			vpu_reg_read(vd, XTENSA_INFO14), vpu_reg_read(vd, XTENSA_INFO15));
 		vpu_aee_excp(vd, req, "VPU Timeout",
 			"vpu%d: request (%s) timeout, priority: %d, algo: %s\n",
 			vd->id,
@@ -880,6 +888,7 @@ int vpu_execute(struct vpu_device *vd, struct vpu_request *req)
 	mutex_lock_nested(&vd->lock, VPU_MUTEX_DEV);
 	boost = vpu_cmd_boost_set(vd, req->prio, req->power_param.boost_value);
 	ret_pwr = vpu_pwr_get_locked(vd, boost);
+	ret = ret_pwr;
 	if (!ret_pwr)
 		ret = vpu_dev_boot(vd);
 	/* Backup original state */
@@ -1066,6 +1075,19 @@ int vpu_dev_boot_sequence(struct vpu_device *vd)
 		vd->iova_work.m.pa + VPU_LOG_OFFSET);
 	vpu_reg_write(vd, XTENSA_INFO22, vd->wb_log_size);
 
+	{
+		struct iommu_domain *dom = iommu_get_domain_for_dev(vd->dev);
+		dma_addr_t work = (dma_addr_t)vd->iova_work.m.pa | VPU_IOVA_BANK;
+		dma_addr_t iram = (dma_addr_t)vd->mva_iram | VPU_IOVA_BANK;
+		phys_addr_t work_pa = dom ? iommu_iova_to_phys(dom, work) : 0;
+		phys_addr_t iram_pa = dom ? iommu_iova_to_phys(dom, iram) : 0;
+
+		pr_info("cannon-vpu-start%d reset=%#x main=%#x work=%#llx/%pa iram=%#llx/%pa info19=%#x info21=%#x\n",
+			vd->id, vd->iova_reset.addr, vd->iova_main.addr,
+			(u64)work, &work_pa, (u64)iram, &iram_pa,
+			vpu_reg_read(vd, XTENSA_INFO19), vpu_reg_read(vd, XTENSA_INFO21));
+	}
+
 	vpu_run(vd, 0, 0);
 
 	pr_debug("%s: vpu%d: ALTRESETVEC: 0x%x\n", __func__,
@@ -1082,6 +1104,13 @@ int vpu_dev_boot_sequence(struct vpu_device *vd)
 
 err_timeout:
 	if (ret) {
+		/* Capture while still powered, before AEE recovery powers down. */
+		pr_err("cannon-vpu-boot%d ret=%d resetvec=%#x ctrl=%#x rst=%#x axi=%#x/%#x irq=%#x/%#x info17=%#x\n",
+		       vd->id, ret, vpu_reg_read(vd, XTENSA_ALTRESETVEC),
+		       vpu_reg_read(vd, CTRL), vpu_reg_read(vd, SW_RST),
+		       vpu_reg_read(vd, DEFAULT0), vpu_reg_read(vd, DEFAULT1),
+		       vpu_reg_read(vd, XTENSA_INT), vpu_reg_read(vd, CTL_XTENSA_INT),
+		       vpu_reg_read(vd, XTENSA_INFO17));
 		vpu_aee_excp_locked(vd, NULL, "VPU Timeout",
 			"vpu%d: boot-up timeout\n",	vd->id);
 	}

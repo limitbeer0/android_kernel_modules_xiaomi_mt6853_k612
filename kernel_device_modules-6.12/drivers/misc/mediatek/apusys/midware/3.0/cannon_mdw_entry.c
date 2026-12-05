@@ -20,6 +20,8 @@ void vpu_exit(void);
 int apu_sysmem_init(struct apusys_core_info *info);
 void apu_sysmem_exit(void);
 int reviser_export_API_init(void);
+int reviser_init(struct apusys_core_info *info);
+void reviser_exit(void);
 void mdw_exit(void);
 int cannon_bank_diag_init(void);
 void cannon_bank_diag_exit(void);
@@ -37,16 +39,25 @@ static int __init cannon_mdw_init(void)
 	if (ret)
 		return ret;
 
+	ret = reviser_init(&cannon_core_info);
+	if (ret)
+		return ret;
+
 	cannon_bank_diag_init();
 
 	/* Register the DMA memory devices before middleware creates maps. */
 	ret = apu_sysmem_init(&cannon_core_info);
-	if (ret)
+	if (ret) {
+		cannon_bank_diag_exit();
+		reviser_exit();
 		return ret;
+	}
 
 	ret = mdw_init(&cannon_core_info);
 	if (ret) {
 		apu_sysmem_exit();
+		cannon_bank_diag_exit();
+		reviser_exit();
 		return ret;
 	}
 
@@ -68,6 +79,7 @@ static void __exit cannon_mdw_exit(void)
 	vpu_exit();
 	mdw_exit();
 	apu_sysmem_exit();
+	reviser_exit();
 	cannon_bank_diag_exit();
 }
 

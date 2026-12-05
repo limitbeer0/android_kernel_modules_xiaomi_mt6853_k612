@@ -23,6 +23,9 @@
 #include "apusys_power.h"
 
 #include <soc/mediatek/cannon-iommu.h>
+#include <linux/arm-smccc.h>
+#include <linux/of.h>
+#include <mtk_sip_svc.h>
 
 /*
  * 6.12 port: the VPU power path calls the real APU power driver
@@ -36,6 +39,54 @@
  * (VPU0 + core index).  The VPU-side reference counting, delayed power-off
  * work and the VS_DOWN/VS_UP state machine below are unchanged.
  */
+/*
+ * Cannon's stock secure Reviser ABI (4.14 reviser/1.0/reviser_hw.c):
+ * op 2 reads a control offset into a1; op 0 sets per-core boundary nibbles.
+ * The standalone middleware has no Reviser platform power callback yet.
+ * Restore only this VPU core, after APU power-on and before any DSP DMA.
+ * Leave the other VPU cores, MDLA and EDMA untouched (0xf = no change).
+ */
+static int cannon_vpu_boundary_restore(struct vpu_device *vd)
+{
+	struct arm_smccc_res res;
+	u32 offset, before, after, value;
+	long status;
+
+	if (!of_machine_is_compatible("xiaomi,cannon") ||
+	    vd->id < 0 || vd->id > 1)
+		return -ENODEV;
+
+	offset = 0x310 + vd->id * 4;
+	arm_smccc_smc(MTK_SIP_APUSYS_CONTROL, 2, offset, 0, 0, 0, 0, 0, &res);
+	status = (long)res.a0;
+	if (status) {
+		pr_err("cannon-reviser%d: read failed %ld\n", vd->id, status);
+		return -EIO;
+	}
+	before = res.a1;
+	after = before;
+	if ((before & 3) != 3) {
+		value = (0xffffffffU & ~(0xfU << (vd->id * 4))) |
+			(3U << (vd->id * 4));
+		arm_smccc_smc(MTK_SIP_APUSYS_CONTROL, 0, 0xffffffffU, value,
+			      0xffffffffU, 0, 0, 0, &res);
+		status = (long)res.a0;
+		if (status) {
+			pr_err("cannon-reviser%d: set failed %ld\n", vd->id, status);
+			return -EIO;
+		}
+		arm_smccc_smc(MTK_SIP_APUSYS_CONTROL, 2, offset, 0, 0, 0, 0, 0, &res);
+		status = (long)res.a0;
+		after = res.a1;
+	}
+	pr_info("cannon-reviser%d: context=%#x before=%#x after=%#x status=%ld\n",
+		vd->id, offset, before, after, status);
+	return status || (after & 3) != 3 ? -EIO : 0;
+}
+
+int cannon_reviser_power_get(void);
+void cannon_reviser_power_put(void);
+
 static void vpu_pwr_off_locked(struct vpu_device *vd, int suspend);
 static void vpu_pwr_wake_lock(struct vpu_device *vd);
 static void vpu_pwr_wake_unlock(struct vpu_device *vd);
@@ -129,20 +180,21 @@ int vpu_pwr_get_locked(struct vpu_device *vd, uint8_t boost)
 	 * Verify whether the APU power cycle lost the IOMMU page-table base
 	 * before the VPU starts walking it.
 	 */
-	ret = mtk_iommu_cannon_apu_restore(vd->dev);
-	if (ret) {
-		int off_ret = apu_device_power_off(adu(vd->id));
-
-		if (!off_ret)
-			vd->state = VS_DOWN;
-		pr_err("vpu%d: IOMMU restore failed %d, power off %d\n",
-		       vd->id, ret, off_ret);
-		goto err;
+	if (!vd->cannon_reviser_held) {
+		ret = cannon_reviser_power_get();
+		if (ret)
+			goto err_power;
+		vd->cannon_reviser_held = true;
 	}
+	ret = cannon_vpu_boundary_restore(vd);
+	if (!ret)
+		ret = mtk_iommu_cannon_apu_restore(vd->dev);
+	if (ret)
+		goto err_reviser;
 
 	ret = vpu_kbuf_alloc(vd);
 	if (ret)
-		goto err;
+		goto err_reviser;
 
 	kref_init(&vd->pw_ref);
 	atomic_set(&vd->pw_boost, VPU_PWR_NO_BOOST);
@@ -152,6 +204,16 @@ int vpu_pwr_get_locked(struct vpu_device *vd, uint8_t boost)
 out:
 	vpu_pwr_param(vd, boost);
 err:
+	return ret;
+err_reviser:
+	if (vd->cannon_reviser_held) {
+		cannon_reviser_power_put();
+		vd->cannon_reviser_held = false;
+	}
+err_power:
+	apu_device_power_off(adu(vd->id));
+	vd->state = VS_DOWN;
+	pr_err("cannon-vpu%d: native Reviser/IOVA setup failed %d\n", vd->id, ret);
 	return ret;
 }
 
@@ -305,6 +367,10 @@ static void vpu_pwr_off_locked(struct vpu_device *vd, int suspend)
 	vpu_pwr_debug("%s: vpu%d: apu_device_power_suspend(%d, %d)\n",
 		__func__, vd->id, adu_id, suspend);
 
+	if (vd->cannon_reviser_held) {
+		cannon_reviser_power_put();
+		vd->cannon_reviser_held = false;
+	}
 	ret = apu_device_power_suspend(adu_id, suspend);
 	if (ret)
 		vpu_pwr_debug("%s: vpu%d: apu_device_power_suspend(%d, %d): failed: %d\n",

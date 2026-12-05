@@ -93,6 +93,8 @@ enum mdw_mem_op {
 };
 
 struct mdw_mem_map {
+	/* Legacy 1.1 opaque import cookie; never a kernel pointer. */
+	u64 legacy_cookie;
 	struct mdw_fpriv *mpriv;
 	uint64_t flags;
 	struct dma_buf *dbuf;

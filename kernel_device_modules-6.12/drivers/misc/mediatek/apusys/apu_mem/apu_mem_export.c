@@ -22,6 +22,11 @@ static struct apu_mem_op_set apu_mem_plat_op_set;
 
 int apu_mem_op_init(struct apu_mem_export_ops *apu_mem_init_ops)
 {
+	/* Standalone loader and native probe may register the same backend. */
+	if (apu_mem_plat_op_set.is_OP_init &&
+	    apu_mem_plat_op_set.apu_mem_ops == apu_mem_init_ops)
+		return 0;
+
 	if (apu_mem_plat_op_set.is_OP_init) {
 		APU_MEM_LOG_ERR("apu_mem op already init!!\n");
 		return -EACCES;

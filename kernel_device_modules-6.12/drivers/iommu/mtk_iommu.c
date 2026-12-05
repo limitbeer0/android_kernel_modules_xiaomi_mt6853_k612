@@ -1511,6 +1511,15 @@ static irqreturn_t mtk_iommu_isr(int irq, void *dev_id)
 			fault_iova = readl_relaxed(base + REG_MMU1_FAULT_VA);
 			fault_pa = readl_relaxed(base + REG_MMU1_INVLD_PA);
 		}
+		/* Preserve raw high address bits before the generic decode. */
+		if (data->plat_data->m4u_plat == M4U_MT6853 &&
+		    data->plat_data->iommu_type == APU_IOMMU)
+			dev_warn_ratelimited(dev,
+				"cannon-apu-fault st=%#x/%#x id=%#x raw_va=%#llx raw_pa=%#llx ttbr=%#x ctrl=%#x misc=%#x dcm=%#x\n",
+				int_state0, int_state1, regval, fault_iova, fault_pa,
+				table_base, readl_relaxed(base + REG_MMU_CTRL_REG),
+				readl_relaxed(base + REG_MMU_MISC_CTRL),
+				readl_relaxed(base + REG_MMU_DCM_DIS));
 		layer = fault_iova & F_MMU_FAULT_VA_LAYER_BIT;
 		write = fault_iova & F_MMU_FAULT_VA_WRITE_BIT;
 #if IS_ENABLED(CONFIG_MTK_IOMMU_MISC_DBG)
@@ -1730,8 +1739,17 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
 
 	if (MTK_IOMMU_HAS_FLAG(data->plat_data, IOMMU_SEC_EN) &&
 	    mtee_hypmmu_type2_enabled()) {
-		pr_info("hyp-mmu type2 enabled. turn on coherent_walk\n");
-		dom->cfg.coherent_walk = true;
+		/*
+		 * A type2 service reply does not imply coherent table walks on
+		 * Cannon. The working MT6853 4.14 driver DMA-syncs its PTEs.
+		 * Keep the secure service setup, but preserve those cache cleans
+		 * for the shared MM/APU page table on this machine.
+		 */
+		dom->cfg.coherent_walk =
+			!(data->plat_data->m4u_plat == M4U_MT6853 &&
+			  of_machine_is_compatible("xiaomi,cannon"));
+		pr_info("hyp-mmu type2 enabled, coherent_walk=%u\n",
+			dom->cfg.coherent_walk);
 		register_share_region(data->plat_data);
 	}
 
@@ -2075,6 +2093,25 @@ static struct iommu_device *mtk_iommu_probe_device(struct device *dev)
 	if (!data) {
 		dev_info(dev, "Get iommu data fail\n");
 		return ERR_PTR(-ENODEV);
+	}
+
+	/*
+	 * The stock Cannon VPU fake CODE port predates the domain bits.
+	 * Normalize its fwspec once, before grouping/attachment. MTK heaps
+	 * also read the domain bits directly when indexing mapping caches;
+	 * overriding get_domain_id alone leaves those caches inconsistent.
+	 * Keep explicit IDs, non-Cannon devices and all MM ports intact.
+	 */
+	if (data->plat_data->m4u_plat == M4U_MT6853 &&
+	    data->plat_data->iommu_type == APU_IOMMU &&
+	    of_machine_is_compatible("xiaomi,cannon")) {
+		for (i = 0; i < fwspec->num_ids; i++) {
+			if (fwspec->ids[i] == 0x2a0) {
+				fwspec->ids[i] |= 8U << 16;
+				dev_info(dev, "cannon-apu-code legacy port 0x2a0 -> %#x\n",
+					 fwspec->ids[i]);
+			}
+		}
 	}
 
 	if (MTK_IOMMU_HAS_FLAG(data->plat_data, LEGACY_MULTI_LARB))
@@ -3437,6 +3474,17 @@ int mtk_iommu_cannon_apu_restore(struct device *consumer)
 	dev_info(data->dev,
 		 "cannon-apu-ttbr user=%s expected=%#x before=%#x after=%#x ret=%d\n",
 		 dev_name(consumer), expected, before, after, ret);
+	/* Compare boundary 0 and 3 without installing alias mappings. */
+	dev_info(data->dev,
+		 "cannon-apu-walk ias=%u oas=%u quirks=%#lx ctrl=%#x misc=%#x dcm=%#x low_reset=%#llx high_reset=%#llx low_main=%#llx high_main=%#llx\n",
+		 dom->cfg.ias, dom->cfg.oas, dom->cfg.quirks,
+		 readl(data->base + REG_MMU_CTRL_REG),
+		 readl(data->base + REG_MMU_MISC_CTRL),
+		 readl(data->base + REG_MMU_DCM_DIS),
+		 (u64)dom->iop->iova_to_phys(dom->iop, 0x7da00000ULL),
+		 (u64)dom->iop->iova_to_phys(dom->iop, 0x37da00000ULL),
+		 (u64)dom->iop->iova_to_phys(dom->iop, 0x7db00000ULL),
+		 (u64)dom->iop->iova_to_phys(dom->iop, 0x37db00000ULL));
 	mutex_unlock(&cannon_apu_restore_lock);
 	return ret;
 }

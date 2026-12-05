@@ -52,6 +52,7 @@ static struct class *reviser_class;
 struct reviser_dev_info *g_rdv;
 static struct task_struct *mem_task;
 static struct apusys_core_info *g_apusys;
+static int cannon_power_status = -EAGAIN;
 
 /* function declaration */
 static int reviser_open(struct inode *, struct file *);
@@ -156,6 +157,8 @@ static void reviser_power_on_cb(void *para)
 {
 	unsigned long flags;
 
+	WRITE_ONCE(cannon_power_status, -EIO);
+
 	if (g_rdv == NULL) {
 		LOG_ERR("Not Found rdv\n");
 		return;
@@ -181,6 +184,9 @@ static void reviser_power_on_cb(void *para)
 		return;
 	}
 
+	WRITE_ONCE(cannon_power_status, 0);
+	pr_info("cannon-reviser: native power-on complete, default=%#x\n",
+		g_rdv->plat.dram[0]);
 	LOG_INFO("reviser power-on callback Done\n");
 }
 
@@ -536,7 +542,7 @@ static int reviser_probe(struct platform_device *pdev)
 		ret = -ENODEV;
 		goto free_node;
 	}
-	if (rdv->plat.fix_dram) {
+	if (rdv->plat.fix_dram && !of_machine_is_compatible("xiaomi,cannon")) {
 		mem_task = kthread_run(reviser_memory_func, rdv, "reviser");
 		if (mem_task == NULL) {
 			LOG_ERR("create kthread(mem) fail\n");
@@ -571,6 +577,22 @@ static int reviser_probe(struct platform_device *pdev)
 		goto free_dbg;
 	}
 
+	if (rdv->plat.fix_dram && of_machine_is_compatible("xiaomi,cannon")) {
+		ret = reviser_dram_remap_init(rdv);
+		if (ret)
+			goto free_dbg;
+		g_rdv = rdv;
+		ret = apu_power_callback_device_register(REVISOR,
+				reviser_power_on_cb, reviser_power_off_cb);
+		if (ret) {
+			g_rdv = NULL;
+			reviser_dram_remap_destroy(rdv);
+			goto free_dbg;
+		}
+		apu_power_device_register(REVISER, pdev);
+		pr_info("cannon-reviser: VLM ready, base=%#x size=%#x\n",
+			rdv->plat.dram[0], rdv->plat.vlm_size * rdv->plat.dram_max);
+	}
 	g_rdv = rdv;
 
 	/* Workaround for power all on mode*/
@@ -605,7 +627,8 @@ static void reviser_remove(struct platform_device *pdev)
 	}
 	reviser_table_uninit(rdv);
 	reviser_dbg_destroy(rdv);
-	if (mem_task) {
+	if (mem_task || (of_machine_is_compatible("xiaomi,cannon") &&
+			 rdv->rsc.dram.base)) {
 		reviser_dram_remap_destroy(rdv);
 		mem_task = NULL;
 	}
@@ -715,8 +738,13 @@ int reviser_init(struct apusys_core_info *info)
 	}
 
 
+	/* Cannon uses the local Reviser backend, not MCU rpmsg. */
+	if (of_machine_is_compatible("xiaomi,cannon"))
+		return 0;
+
 	if (register_rpmsg_driver(&reviser_rpmsg_driver)) {
 		LOG_ERR("failed to register RMPSG driver");
+		platform_driver_unregister(&reviser_driver);
 		return -ENODEV;
 	}
 
@@ -727,8 +755,31 @@ int reviser_init(struct apusys_core_info *info)
 
 void reviser_exit(void)
 {
-	unregister_rpmsg_driver(&reviser_rpmsg_driver);
+	if (!of_machine_is_compatible("xiaomi,cannon"))
+		unregister_rpmsg_driver(&reviser_rpmsg_driver);
 	platform_driver_unregister(&reviser_driver);
 }
 
 
+
+/* Called only with the VPU powered and its device lock held. */
+int cannon_reviser_power_get(void)
+{
+	int ret;
+	struct reviser_dev_info *rdv = g_rdv;
+
+	if (!rdv || !rdv->init_done)
+		return -EPROBE_DEFER;
+	ret = reviser_power_on(rdv);
+	if (!ret && READ_ONCE(cannon_power_status)) {
+		ret = READ_ONCE(cannon_power_status);
+		reviser_power_off(rdv);
+	}
+	return ret;
+}
+
+void cannon_reviser_power_put(void)
+{
+	if (g_rdv && g_rdv->init_done)
+		reviser_power_off(g_rdv);
+}
