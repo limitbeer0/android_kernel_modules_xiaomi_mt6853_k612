@@ -1,0 +1,41 @@
+Cannon test204 / 2026-12-05 (session 3312037f, round 2)
+========================================================
+Boot: test204.img SHA256 abbacd9d2d303df2bc7a52769cd3801d6928d3c03b0844cc9a2eba491fad4538
+Flash verified readback identical. Watchdog budget now 7200s (mtk_wdt.c patched:
+cannon_budget==7200 -> unbounded keepalive; pack_boot.py choices updated). Boot
+log confirms "cannon-wdt: 4294967295 kernel keepalives armed, budget=7200s".
+
+ROOT CAUSE FIXED (crash A kernel side), commit this round:
+- sv-diff report: /home/lei/cannon/test203-20261205/sv-diff-report.md
+- 6.12 isp_6s driver translates legacy userspace CAMSV module ids (+CAMSV_SHIFT=2)
+  at WaitIrq/Power/Flush/PM_QOS but NOT at:
+  * ISP_BUFFER_CTRL (native L4835 + compat L6027) -> enque registered frames in
+    pstRTBuf[10] while CAMSV irq updated pstRTBuf[12]; deque read the stale one
+    -> "TG_Camsv_12 port_0 deque fail", 13k FSM_CHECK spam, stat pipe never
+    delivered.
+  * ISP_ReadReg / ISP_WriteRegToHw -> "hw module is off(10)".
+- Fix: translate module at all four sites (same IS_CAMSV_TOP0_NOT_AVAILABLE +
+  START..END range guard). All in kernel_device_modules camera_isp.c.
+
+RESULT (test204):
+- dmesg: "camsv node idx shift 2: (10, 12)", "CAMSV_2 viewFinder is ON/OFF",
+  camsv2_legacy IRQ counter moved 0->23 (sv hw streamed).
+- sttCtrl start->resume->abortDeque->stopStt clean; NO FSM_CHECK, NO
+  pdo deque fail, NO ion_free fail.
+- 4x photo<->video am switches: camerahalserver ALIVE (same sequence killed it
+  on test203 with fdsan SIGABRT close fd). Fatal signal count 0. No new
+  tombstones. Crash A not reproducible on test204.
+
+Caveats:
+- cam1/sv interrupt totals this boot are small (~9s of P1 streaming); the am
+  intents open/close quickly. Needs user manual verification of real
+  photo/video switching + recording (crash B GLES dlopen may still lurk
+  inside recording start - not yet exercised on test204).
+- mtk_wdt.c/pack_boot.py uncommitted? -> commit with this state file.
+- core Image rebuilt this round; modules too.
+
+Next:
+1. User manual camera validation (photo, video record, switch, flash).
+2. If recording starts OK, crash B may be gone or still present; capture
+   linker SIGSEGV if seen.
+3. Commit + push sv shift fix (author limitbeer0) and state.
