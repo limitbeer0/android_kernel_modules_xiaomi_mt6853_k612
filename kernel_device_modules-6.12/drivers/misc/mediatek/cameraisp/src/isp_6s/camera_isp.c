@@ -3033,6 +3033,13 @@ static int ISP_ReadReg(struct ISP_REG_IO_STRUCT *pRegIo)
 		goto EXIT;
 	}
 
+	/* Legacy userspace ABI numbers CAMSV types before the SV_TOP0
+	 * removal; translate like WaitIrq does so reg access and the
+	 * clock-count check use the post-shift module index. */
+	if (IS_CAMSV_TOP0_NOT_AVAILABLE(g_platform_id) &&
+	    pReg->module >= ISP_IRQ_TYPE_INT_CAMSV_START_ST &&
+	    pReg->module <= ISP_IRQ_TYPE_INT_CAMSV_END_ST)
+		pReg->module += CAMSV_SHIFT;
 	switch (pReg->module) {
 	case ISP_CAM_A_IDX:
 		regBase = ISP_CAM_A_BASE;
@@ -3145,6 +3152,13 @@ static int ISP_WriteRegToHw(struct ISP_REG_STRUCT *pReg, unsigned int Count)
 		return -EFAULT;
 	}
 
+	/* Legacy userspace ABI numbers CAMSV types before the SV_TOP0
+	 * removal; translate like WaitIrq does so reg access and the
+	 * clock-count check use the post-shift module index. */
+	if (IS_CAMSV_TOP0_NOT_AVAILABLE(g_platform_id) &&
+	    pReg->module >= ISP_IRQ_TYPE_INT_CAMSV_START_ST &&
+	    pReg->module <= ISP_IRQ_TYPE_INT_CAMSV_END_ST)
+		pReg->module += CAMSV_SHIFT;
 	switch (pReg->module) {
 	case ISP_CAM_A_IDX:
 		regBase = ISP_CAM_A_BASE;
@@ -4837,6 +4851,12 @@ static long ISP_ioctl(struct file *pFile, unsigned int Cmd, unsigned long Param)
 
 		if (copy_from_user(&rt_buf_ctrl, (void __user *)Param,
 			   sizeof(struct ISP_BUFFER_CTRL_STRUCT)) == 0) {
+			/* Legacy userspace ABI numbers CAMSV types before the
+			 * SV_TOP0 removal; translate like WaitIrq does. */
+			if (IS_CAMSV_TOP0_NOT_AVAILABLE(g_platform_id) &&
+			    rt_buf_ctrl.module >= ISP_IRQ_TYPE_INT_CAMSV_START_ST &&
+			    rt_buf_ctrl.module <= ISP_IRQ_TYPE_INT_CAMSV_END_ST)
+				rt_buf_ctrl.module += CAMSV_SHIFT;
 			Ret = ISP_Buf_CTRL_FUNC(&rt_buf_ctrl);
 			if (Ret < 0)
 				LOG_NOTICE("ISP_Buf_CTRL_FUNC update failed\n");
@@ -6031,6 +6051,13 @@ static long ISP_ioctl_compat(struct file *filp, unsigned int cmd,
 				"compat_get_isp_buf_ctrl_struct_data error!!!\n");
 			return err;
 		}
+
+		/* Legacy userspace ABI numbers CAMSV types before the
+		 * SV_TOP0 removal; translate like WaitIrq does. */
+		if (IS_CAMSV_TOP0_NOT_AVAILABLE(g_platform_id) &&
+		    data.module >= ISP_IRQ_TYPE_INT_CAMSV_START_ST &&
+		    data.module <= ISP_IRQ_TYPE_INT_CAMSV_END_ST)
+			data.module += CAMSV_SHIFT;
 
 		ret = ISP_Buf_CTRL_FUNC(&data);
 
