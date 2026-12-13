@@ -1,0 +1,8 @@
+{
+  "kernel_release": "6.12.97-android16-7-gfd16b21e2b97-ab17094856-4k",
+  "kernel_source_revision": "fd16b21e2b970c67f271bbf285c3b54a2f8943ff",
+  "image_sha256": "d9b1412348212fd18189e3d58598b8fe8037a6967085347c449653f7608d8620",
+  "boot_sha256": "1740df16d7bc10e63cd45ac5d6326f93c9136e20ad8ebb1ef5ffde5b6b48c2e7",
+  "module_compiler": "ClangBuiltLinux 19.1.7",
+  "source_baseline": "2ef3d8ddb4660ed4616828c1ec93ae544991d68f"
+}

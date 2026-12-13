@@ -2684,6 +2684,9 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 			goto err_spi_setup;
 		ts->fw_name = boot_fw;
 		ts->mp_name = boot_mp;
+		ret = nvt_cache_boot_firmware();
+		if (ret)
+			goto err_spi_setup;
 	}
 
 	/* ---prepare for spi parameter--- */

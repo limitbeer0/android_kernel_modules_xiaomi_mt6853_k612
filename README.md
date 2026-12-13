@@ -1,4 +1,12 @@
-# kernel_xiaomi_mt6895-6.12
+# Cannon MT6853T — official ACK 6.12.97
+
+`cannon-ack6.12` 保存 Redmi Note 9 5G 的 test211 ACK 驱动源码、辅助模块和配置。
+官方 Image 未修改；固件和模块放在 boot ramdisk。
+详见 [ACK 6.12 记录](cannon/ack612/README.md)。
+
+以下为保留的上游 xaga 历史说明，不代表本分支 Cannon 的最新状态。
+
+## Upstream kernel_xiaomi_mt6895-6.12 history
 
 > 移植状态总览见 [STATUS.md](STATUS.md)（基准 commit `30c80ea`，2026-08-13，已推送 origin/main；历史经 rebase，旧 hash 见 STATUS.md §9）
 > **真机进度（2026-08-13）**: 显示链路根因（PWM0/SPR0 compatible）闭环后，**编译产物可进入 recovery 且显示正常**（开机过程 LK→内核早期会花屏，进 recovery 后正常，仅描述未修复）。**进系统（正常 Android boot）需要 blob 支持**——本仓库只含内核 + GPL 模块源码，完整系统还需小米/MTK 专有 blob（TEE/gz/mcupm/sspm 固件、vendor 分区专有二进制等），详见 STATUS.md §6.7/§6.8/§10

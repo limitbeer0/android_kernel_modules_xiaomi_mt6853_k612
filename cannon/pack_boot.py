@@ -14,6 +14,21 @@ import zlib
 
 from inspect_stock import boot_parts
 
+FIRMWARE_DIR = Path(__file__).resolve().parent / "firmware"
+BOOT_FIRMWARE = {
+    "nvt36672c": ("novatek_ts_fw.bin", "novatek_ts_mp.bin"),
+    "mali_kbase_mt6853": ("valhall-1691526.wa",),
+    "ccu_isp6s": ("lib3a.ccu",),
+}
+# mtk_wdt profile -> (kernel keepalives, kernel budget in seconds).
+# The 60 profile leaves pinging to userspace. The 7200 profile rearms indefinitely.
+WATCHDOG_PROFILES = {60: (0, 0), 600: (28, 600), 1800: (88, 1800), 7200: (None, None)}
+
+
+def expdb_seconds(budget):
+    # cannon_expdb_seconds_param accepts 120 through 1860 seconds.
+    return min(budget + 60, 1860)
+
 
 def read_cpio(blob):
     pos, entries = 0, {}
@@ -80,8 +95,8 @@ def guard_test_fstab(data):
 def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_android=False,
          crypto_probe=None, crypto_write=False, watchdog_android_long=False, native_expdb=False,
          adb_root=False, watchdog_budget=600):
-    if watchdog_budget not in (60, 600, 1800):
-        raise ValueError("unsupported finite watchdog budget")
+    if watchdog_budget not in WATCHDOG_PROFILES:
+        raise ValueError("unsupported watchdog budget")
     if watchdog_budget != 600 and not native_expdb:
         raise ValueError("extended budget requires native expdb capture")
     if crypto_write and crypto_probe is None:
@@ -91,7 +106,7 @@ def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_andr
     if native_expdb and not watchdog_android:
         raise ValueError("native expdb capture requires the Android watchdog diagnostic")
     if adb_root and not native_expdb:
-        raise ValueError("adb root requires the bounded native expdb diagnostic")
+        raise ValueError("adb root requires the native expdb diagnostic")
     info, parts = boot_parts(stock)
     if info["header_version"] != 2 or info["second_size"]:
         raise ValueError("expected stock cannon v2 boot without second stage")
@@ -164,12 +179,17 @@ def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_andr
             raise ValueError(f"staged module changed: {name}")
         entries["lib/modules/" + name] = entry(0o100644, data)
     entries["lib/modules/modules.load"] = entry(0o100644, (modules / "modules.load").read_bytes())
-    firmware_dir = Path(__file__).resolve().parent / "firmware"
-    if "ccu_isp6s" in manifest["modules"] and not (firmware_dir / "lib3a.ccu").is_file():
-        raise ValueError("CCU module requires stock lib3a.ccu in the boot firmware directory")
-    if firmware_dir.is_dir():
+    required_firmware = {name for module, names in BOOT_FIRMWARE.items()
+                         if module in manifest["modules"] for name in names}
+    for name in sorted(required_firmware):
+        firmware = FIRMWARE_DIR / name
+        if not firmware.is_file() or not firmware.stat().st_size:
+            raise ValueError(f"module requires nonempty boot ramdisk firmware: {name}")
+    if FIRMWARE_DIR.is_dir():
         entries["lib/firmware"] = entry(0o40755)
-        for firmware in sorted([*firmware_dir.glob("aw*.bin"), *firmware_dir.glob("lib3a.ccu")]):
+        firmware_paths = {FIRMWARE_DIR / name for name in required_firmware}
+        firmware_paths.update(FIRMWARE_DIR.glob("aw*.bin"))
+        for firmware in sorted(firmware_paths):
             entries["lib/firmware/" + firmware.name] = entry(0o100644, firmware.read_bytes())
     entries["TRAILER!!!"] = entry(0)
     raw_cpio = write_cpio(entries)
@@ -204,7 +224,7 @@ def pack(stock, kernel, dtb, loader, modules, watchdog_test=False, watchdog_andr
         if any(arg.startswith(("cannon.log_store=", "cannon.expdb=", "cannon.expdb_seconds=", "mtk_wdt.cannon_budget=")) for arg in cmdline):
             raise ValueError("base boot already selects native log diagnostics")
         cmdline.extend(("cannon.log_store=1", "cannon.expdb=1",
-                        f"cannon.expdb_seconds={watchdog_budget + 60}",
+                        f"cannon.expdb_seconds={expdb_seconds(watchdog_budget)}",
                         f"mtk_wdt.cannon_budget={watchdog_budget}"))
     if adb_root:
         if any(arg.startswith("cannon.adbroot=") for arg in cmdline):
@@ -249,9 +269,9 @@ def main():
     p.add_argument("--watchdog-android-test", action="store_true")
     p.add_argument("--watchdog-android-long-test", action="store_true")
     p.add_argument("--native-expdb", action="store_true",
-                   help="enable native 512KiB + direct 8MiB expdb capture and a bounded WDT window")
-    p.add_argument("--watchdog-budget", type=int, choices=(60, 600, 1800), default=600,
-                   help="finite native diagnostic window in seconds")
+                   help="enable native 512KiB + direct 8MiB expdb capture")
+    p.add_argument("--watchdog-budget", type=int, choices=tuple(WATCHDOG_PROFILES), default=600,
+                   help="mtk_wdt diagnostic profile (7200 keeps pinging until stopped)")
     p.add_argument("--adb-root", action="store_true", help="enable the diagnostic adbd preload/credentials bootstrap")
     p.add_argument("--crypto-probe", type=Path,
                    help="static ARM64 reader; selects read-only fscrypt diagnostic mode")
@@ -270,12 +290,14 @@ def main():
                  watchdog_budget=args.watchdog_budget)
     args.output.write_bytes(image)
     manifest = json.loads((args.modules / "manifest.json").read_text())
+    keepalives, kernel_budget = WATCHDOG_PROFILES[args.watchdog_budget] if args.native_expdb else (0, 0)
     metadata = dict(status="development-image-not-device-validated", size=len(image),
                     native_expdb_requested=args.native_expdb,
                     adb_root_requested=args.adb_root,
-                    bounded_kernel_keepalives=(args.watchdog_budget - 30) // 20 if args.native_expdb else 0,
-                    kernel_watchdog_budget_seconds=args.watchdog_budget if args.native_expdb else 0,
-                    direct_spool_lifetime_seconds=args.watchdog_budget + 60 if args.native_expdb else 0,
+                    bounded_kernel_keepalives=keepalives,
+                    kernel_watchdog_budget_seconds=kernel_budget,
+                    watchdog_budget_parameter=args.watchdog_budget if args.native_expdb else 0,
+                    direct_spool_lifetime_seconds=expdb_seconds(args.watchdog_budget) if args.native_expdb else 0,
                     fstab_auto_format_repair_resize=False,
                     diagnostic_watchdog=bool(args.watchdog_test or args.watchdog_android_test or args.watchdog_android_long_test or args.crypto_probe),
                     diagnostic_mode="fscrypt-synthetic-write" if args.crypto_write else

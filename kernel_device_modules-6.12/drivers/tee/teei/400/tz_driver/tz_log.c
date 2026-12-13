@@ -31,6 +31,10 @@
 #include "utdriver_macro.h"
 #include "log_perf.h"
 
+static_assert(sizeof(struct log_rb) == 12);
+static_assert(offsetof(struct log_rb, data) == 12);
+static_assert(sizeof(struct boot_log_rb) == 12);
+
 #define TEE_LOG_TYPE	0x10
 
 struct tz_log_state *g_tz_log_state;

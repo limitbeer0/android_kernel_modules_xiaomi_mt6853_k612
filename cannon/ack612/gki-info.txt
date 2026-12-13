@@ -1,0 +1,2 @@
+certify_bootimg_extra_args=--prop ARCH:arm64 --prop BRANCH: --prop KERNEL_RELEASE:6.12.97-android16-7-gfd16b21e2b97-ab17094856-4k
+kernel_release=6.12.97-android16-7-gfd16b21e2b97-ab17094856-4k

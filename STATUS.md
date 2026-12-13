@@ -1,4 +1,12 @@
-# xaga 6.12 移植状态总览
+# Cannon ACK 6.12 状态
+
+本分支保存 test211 的官方 ACK 6.12.97 外部驱动源码及配置，
+与 cannon-ack6.18 独立。详见 [test211 记录](cannon/ack612/TEST211.md)
+和 [构建参考与验证限制](cannon/ack612/README.md)。
+
+以下为保留的上游 xaga 6.12 历史记录。
+
+## xaga 6.12 移植状态总览
 
 > **状态基准**: commit `30c80ea`（2026-08-13，分支 `main`，已推送 origin/main；此前 `a05b916` 基准的历史已 rebase，旧 hash 见 §9）
 > **注意**: 提交历史被 rebase 重写过，所有旧文档引用的 hash 均已失效；新旧对照见 §9。

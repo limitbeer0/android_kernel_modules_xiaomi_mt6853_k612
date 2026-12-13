@@ -50,6 +50,11 @@
 #include "mtk_drm_arr.h"
 #if defined(CONFIG_MTK_GPUFREQ_V2)
 #include <ged_gpufreq_v2.h>
+#if IS_ENABLED(CONFIG_MTK_GPU_LEGACY)
+#include <gpufreq_v2_legacy.h>
+#else
+#include <gpufreq_v2.h>
+#endif
 #else
 #include <ged_gpufreq_v1.h>
 #endif /* CONFIG_MTK_GPUFREQ_V2 */
@@ -83,6 +88,12 @@ static long ged_ioctl(struct file *pFile,
 static long ged_ioctl_compat(struct file *pFile,
 	unsigned int ioctlCmd, unsigned long arg);
 #endif
+/* Read-only bring-up state remains available after the printk ring wraps. */
+static char *cannon_probe_stage = "not-probed";
+module_param_named(probe_stage, cannon_probe_stage, charp, 0444);
+static int cannon_probe_error;
+module_param_named(probe_error, cannon_probe_error, int, 0444);
+
 static int ged_pdrv_probe(struct platform_device *pdev);
 static void ged_pdrv_remove(struct platform_device *pdev);
 static void ged_exit(void);
@@ -760,14 +771,18 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 {
 	GED_ERROR err = GED_OK;
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP) && IS_ENABLED(CONFIG_MTK_GPUFREQ_V2)
+    /* GPU wrapper may load before the SoC provider has registered its OPPs.
+     * Defer before publishing proc/sysfs state, so later reprobe is clean. */
+    if (gpufreq_get_opp_num(TARGET_DEFAULT) <= 0) {
+        cannon_probe_stage = "waiting-gpufreq";
+        cannon_probe_error = -EPROBE_DEFER;
+        return -EPROBE_DEFER;
+    }
+#endif
+
 	GED_LOGI("@%s: start to probe ged driver\n", __func__);
 
-	if (proc_create(GED_DRIVER_DEVICE_NAME, 0644, NULL, &ged_proc_fops)
-		== NULL) {
-		err = GED_ERROR_FAIL;
-		GED_LOGE("Failed to register ged proc entry!\n");
-		goto ERROR;
-	}
 
 	g_ged_gpueb_support = 0;
 	g_ged_fdvfs_support = 0;
@@ -775,6 +790,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	g_fastdvfs_margin   = 0;
 	g_ged_pre_fence_chk = 0;
 
+	cannon_probe_stage = "check_eb_config";
 	err = check_eb_config();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to check ged config!\n");
@@ -782,6 +798,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 
 #if IS_ENABLED(CONFIG_MTK_GPU_APO_SUPPORT)
+	cannon_probe_stage = "check_apo_policy";
 	err = check_apo_policy();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to check APO policy!\n");
@@ -792,6 +809,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	prom_enable = 0;
 	g_target_fps_vsync = 0;
 
+	cannon_probe_stage = "check_frame_base_optimize";
 	err = check_frame_base_optimize();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to check gpu-frame-base-optimize!\n");
@@ -806,6 +824,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	} else //Legacy non-gpueb platform
 		g_is_bringup = ged_gpufreq_bringup();
 
+	cannon_probe_stage = "ged_sysfs_init";
 	err = ged_sysfs_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init sys FS!\n");
@@ -813,6 +832,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 
 #if IS_ENABLED(CONFIG_DEBUG_FS) /* GED_DEBUG_FS */
+	cannon_probe_stage = "ged_debugFS_init";
 	err = ged_debugFS_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init debug FS!\n");
@@ -820,12 +840,14 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 #endif
 
+	cannon_probe_stage = "ged_log_system_init";
 	err = ged_log_system_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to create gedlog entry!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_hal_init";
 	err = ged_hal_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to create hal entry!\n");
@@ -833,6 +855,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 
 #if IS_ENABLED(CONFIG_MTK_GPUFREQ_V2) /* GED_DCS_POLICY */
+	cannon_probe_stage = "ged_dcs_init_platform_info";
 	err = ged_dcs_init_platform_info();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init DCS platform info!\n");
@@ -840,12 +863,14 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 #endif
 
+	cannon_probe_stage = "ged_segment_id_init";
 	err = ged_segment_id_init(pdev);
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init segment id!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_gpufreq_init";
 	err = ged_gpufreq_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init GPU Freq!\n");
@@ -853,6 +878,7 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 
 	/* MBrain */
+	cannon_probe_stage = "ged_dvfs_init_opp_cost";
 	err = ged_dvfs_init_opp_cost();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("failed to init opp cost\n");
@@ -860,30 +886,35 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	}
 	/* MBrain end */
 
+	cannon_probe_stage = "ged_notify_sw_vsync_system_init";
 	err = ged_notify_sw_vsync_system_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init notify sw vsync!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_dvfs_system_init";
 	err = ged_dvfs_system_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init common dvfs!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_ge_init";
 	err = ged_ge_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init gralloc_extra!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_kpi_system_init";
 	err = ged_kpi_system_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init KPI!\n");
 		goto ERROR;
 	}
 
+	cannon_probe_stage = "ged_gpu_tuner_init";
 	err = ged_gpu_tuner_init();
 	if (unlikely(err != GED_OK)) {
 		GED_LOGE("Failed to init GPU Tuner!\n");
@@ -942,9 +973,18 @@ static int ged_pdrv_probe(struct platform_device *pdev)
 	gpufreq_ged_log = 0;
 #endif /* CONFIG_MTK_ENABLE_GMO */
 
+	if (proc_create(GED_DRIVER_DEVICE_NAME, 0644, NULL, &ged_proc_fops)
+		== NULL) {
+		err = GED_ERROR_FAIL;
+		GED_LOGE("Failed to register ged proc entry!\n");
+		goto ERROR;
+	}
+
+	cannon_probe_stage = "ready";
 	GED_LOGI("@%s: ged driver probe done\n", __func__);
 
 ERROR:
+	cannon_probe_error = err;
 	return err;
 }
 

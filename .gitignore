@@ -2,3 +2,14 @@
 out/
 out-cannon/
 cannon/__pycache__/
+
+# ACK external module outputs
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+Module.symvers
+modules.order
+protected_module_names_list
+**/__pycache__/

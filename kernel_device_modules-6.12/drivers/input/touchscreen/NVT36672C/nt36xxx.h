@@ -208,6 +208,9 @@ struct nvt_ts_data {
 	int panel_index;
 	const u8 *fw_name;
 	const u8 *mp_name;
+	/* Standard firmware references retained across Android switch_root. */
+	const struct firmware *boot_fw_cache;
+	const struct firmware *mp_fw_cache;
 	uint32_t spi_max_freq;
 	struct attribute_group *attrs;
 	/*bit map indicate which slot(0~9) has been used*/
@@ -304,6 +307,7 @@ void nvt_fw_crc_enable(void);
 int nvt_short_test(void);
 int nvt_open_test(void);
 int32_t nvt_update_firmware(const char *firmware_name);
+int nvt_cache_boot_firmware(void);
 int32_t nvt_check_fw_reset_state(RST_COMPLETE_STATE check_reset_state);
 int32_t nvt_get_fw_info(void);
 int32_t nvt_clear_fw_status(void);
