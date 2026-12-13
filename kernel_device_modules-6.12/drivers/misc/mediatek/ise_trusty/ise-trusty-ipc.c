@@ -1384,7 +1384,7 @@ static int tipc_release(struct inode *inode, struct file *filp)
 	}
 
 	mutex_lock(&dn->timer_lock);
-	del_timer(&dn->tipc_timer);
+	timer_delete(&dn->tipc_timer);
 	mutex_unlock(&dn->timer_lock);
 
 	dn_shutdown(dn);
@@ -2048,5 +2048,5 @@ module_exit(tipc_exit);
 
 MODULE_DEVICE_TABLE(tipc, tipc_virtio_id_table);
 MODULE_DESCRIPTION("Trusty IPC driver");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 MODULE_LICENSE("GPL v2");

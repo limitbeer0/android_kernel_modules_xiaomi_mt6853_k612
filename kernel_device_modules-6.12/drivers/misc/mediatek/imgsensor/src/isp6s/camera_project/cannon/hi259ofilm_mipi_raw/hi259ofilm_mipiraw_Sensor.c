@@ -3607,6 +3607,7 @@ static kal_uint32 feature_control(
 				break;
 			case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 				rate = imgsensor_info.pre.mipi_pixel_rate;
+				fallthrough;
 			default:
 				rate = 0;
 				break;

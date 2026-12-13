@@ -3,6 +3,7 @@
  * Copyright (c) 2015 MediaTek Inc.
  */
 
+#include <linux/version.h>
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/uaccess.h>
@@ -189,8 +190,8 @@ static bool timeline_fence_signaled(struct dma_fence *dma_fence)
 {
 	struct sync_timeline *parent = fence_parent(dma_fence);
 
-	return !__dma_fence_is_later(dma_fence->seqno,
-		parent->value, dma_fence->ops);
+	/* The MDP timeline uses wrapping 32-bit sequence numbers. */
+	return (s32)((u32)dma_fence->seqno - (u32)parent->value) <= 0;
 }
 
 static bool timeline_fence_enable_signaling(struct dma_fence *dma_fence)
@@ -198,6 +199,7 @@ static bool timeline_fence_enable_signaling(struct dma_fence *dma_fence)
 	return true;
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 16, 0)
 static void timeline_fence_value_str(struct dma_fence *dma_fence,
 				    char *str, int size)
 {
@@ -212,6 +214,8 @@ static void timeline_fence_timeline_value_str(struct dma_fence *dma_fence,
 	snprintf(str, size, "%d", parent->value);
 }
 
+#endif
+
 static const struct dma_fence_ops timeline_dma_fence_ops = {
 	.get_driver_name = timeline_fence_get_driver_name,
 	.get_timeline_name = timeline_fence_get_timeline_name,
@@ -219,8 +223,10 @@ static const struct dma_fence_ops timeline_dma_fence_ops = {
 	.signaled = timeline_fence_signaled,
 	.wait = dma_fence_default_wait,
 	.release = timeline_fence_release,
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 16, 0)
 	.fence_value_str = timeline_fence_value_str,
 	.timeline_value_str = timeline_fence_timeline_value_str,
+#endif
 };
 
 /**

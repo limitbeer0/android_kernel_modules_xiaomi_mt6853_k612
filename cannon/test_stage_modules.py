@@ -22,6 +22,7 @@ class StagingTests(unittest.TestCase):
         self.dest = self.base / "stage"
         (self.kernel / "include/config").mkdir(parents=True)
         self.external.mkdir()
+        (self.kernel / ".config").write_text("CONFIG_MODULES=y\n")
         (self.kernel / "include/config/kernel.release").write_text("6.12.23-test\n")
         (self.kernel / "Module.symvers").write_text("test export set\n")
         (self.kernel / "System.map").write_text("test map\n")

@@ -1070,7 +1070,7 @@ static inline void mtk_iommu_isr_setup(struct mtk_iommu_data *data, unsigned lon
 
 static void mtk_iommu_isr_restart(struct timer_list *t)
 {
-	struct mtk_iommu_data *data = from_timer(data, t, iommu_isr_pause_timer);
+	struct mtk_iommu_data *data = timer_container_of(data, t, iommu_isr_pause_timer);
 
 	mtk_iommu_isr_setup(data, 1);
 
@@ -1724,7 +1724,7 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
 		.quirks = IO_PGTABLE_QUIRK_ARM_NS |
 			IO_PGTABLE_QUIRK_NO_PERMS |
 			IO_PGTABLE_QUIRK_ARM_MTK_EXT,
-		.pgsize_bitmap = mtk_iommu_ops.pgsize_bitmap,
+		.pgsize_bitmap = SZ_4K | SZ_64K | SZ_1M | SZ_16M,
 		.ias = MTK_IOMMU_HAS_FLAG(data->plat_data, IOVA_34_EN) ? 34 : 32,
 		.iommu_dev = data->dev,
 	};
@@ -2124,6 +2124,18 @@ static struct iommu_device *mtk_iommu_probe_device(struct device *dev)
 	for (i = 1; i < fwspec->num_ids; i++) {
 		larbidx = MTK_M4U_TO_LARB(fwspec->ids[i]);
 		if (larbid != larbidx) {
+			/* Old Cannon pseudo-port placeholders span unrelated larbs.
+			 * There is no supported device mapping for them. 6.18 scans
+			 * unbound consumers while registering the IOMMU; -ENODEV
+			 * skips an unsupported consumer without failing the provider.
+			 * Real display/camera clients retain the strict validation.
+			 */
+			if (of_machine_is_compatible("xiaomi,cannon") &&
+			    of_device_is_compatible(dev->of_node,
+						    "mediatek,mt-pseudo_m4u-port")) {
+				dev_info(dev, "unsupported legacy multi-larb placeholder\n");
+				return ERR_PTR(-ENODEV);
+			}
 			dev_err(dev, "Can only use one larb. Fail@larb%d-%d.\n",
 				larbid, larbidx);
 			return ERR_PTR(-EINVAL);
@@ -2141,6 +2153,8 @@ static void mtk_iommu_release_device(struct device *dev)
 	unsigned int larbid;
 
 	data = dev_iommu_priv_get(dev);
+	if (!data)
+		return;
 
 	if(data->plat_data->iommu_type == MM_IOMMU &&
 	   MTK_IOMMU_HAS_FLAG(data->plat_data, SMI_DEV_LINK_SKIP))
@@ -2150,8 +2164,23 @@ static void mtk_iommu_release_device(struct device *dev)
 	   !MTK_IOMMU_HAS_FLAG(data->plat_data, LINK_WITH_APU))
 		return;
 
+	if (!fwspec || !fwspec->num_ids)
+		return;
+
 	larbid = MTK_M4U_TO_LARB(fwspec->ids[0]);
+	if (larbid >= ARRAY_SIZE(data->larb_imu))
+		return;
+
 	larbdev = data->larb_imu[larbid].dev;
+	/*
+	 * 6.18 probes the devices attached to a newly registered IOMMU, so
+	 * release_device() can run before the larb device is known (or after
+	 * device_group() failed because hw_list is not set up yet).  There is
+	 * no link to remove in that case.
+	 */
+	if (!larbdev)
+		return;
+
 	device_link_remove(dev, larbdev);
 }
 
@@ -2270,7 +2299,6 @@ static const struct iommu_ops mtk_iommu_ops = {
 	.of_xlate	= mtk_iommu_of_xlate,
 	.get_resv_regions = mtk_iommu_get_resv_regions,
 	//.put_resv_regions = generic_iommu_put_resv_regions,
-	.pgsize_bitmap	= SZ_4K | SZ_64K | SZ_1M | SZ_16M,
 	.owner		= THIS_MODULE,
 	.default_domain_ops = &(const struct iommu_domain_ops) {
 		.attach_dev	= mtk_iommu_attach_device,
@@ -3219,9 +3247,6 @@ skip_smi:
 	if (ret)
 		goto out_link_remove;
 
-	ret = iommu_device_register(&data->iommu, &mtk_iommu_ops, dev);
-	if (ret)
-		goto out_sysfs_remove;
 
 	spin_lock_init(&data->tlb_lock);
 
@@ -3233,6 +3258,12 @@ skip_smi:
 		list_add_tail(&data->list, data->plat_data->hw_list);
 		data->hw_list = data->plat_data->hw_list;
 	}
+
+	/* 6.18 registers/probes consumers synchronously. Publish the initialized
+	 * lock and hardware list before the core invokes device_group/attach. */
+	ret = iommu_device_register(&data->iommu, &mtk_iommu_ops, dev);
+	if (ret)
+		goto out_list_del_unregistered;
 
 	if (data->plat_data->iommu_type == MM_IOMMU &&
 	    !MTK_IOMMU_HAS_FLAG(data->plat_data, SMI_DEV_LINK_SKIP)) {
@@ -3289,8 +3320,10 @@ skip_smi:
 	return ret;
 
 out_list_del:
-	list_del(&data->list);
 	iommu_device_unregister(&data->iommu);
+out_list_del_unregistered:
+	list_del_init(&data->list);
+	data->hw_list = NULL;
 out_sysfs_remove:
 	iommu_device_sysfs_remove(&data->iommu);
 out_link_remove:
@@ -4495,7 +4528,7 @@ MODULE_DEVICE_TABLE(of, mtk_iommu_of_ids);
 
 static struct platform_driver mtk_iommu_driver = {
 	.probe	= mtk_iommu_probe,
-	.remove_new = mtk_iommu_remove,
+	.remove = mtk_iommu_remove,
 	.driver	= {
 		.name = "mtk-iommu",
 		.of_match_table = mtk_iommu_of_ids,

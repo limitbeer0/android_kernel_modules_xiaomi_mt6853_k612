@@ -139,7 +139,16 @@ endif
 # This is to prevent any build issue due to wrong path.
 # src:=$(if $(patsubst /%,,$(src)),$(srctree)/$(src),$(src))
 
-KO_CODE_PATH := $(if $(filter /%,$(src)),,$(srctree)/)$(src)
+# The DDK directory.  Kbuild descends the external module tree with a
+# relative $(src), which is not necessarily relative to $(srctree), so probe
+# the known roots and keep the first one that exists.
+KO_CODE_PATH := $(firstword $(wildcard \
+	$(if $(filter /%,$(src)),$(src),) \
+	$(if $(M),$(M)/$(src),) \
+	$(if $(KBUILD_EXTMOD),$(KBUILD_EXTMOD)/$(src),) \
+	$(if $(CURDIR),$(CURDIR)/$(src),) \
+	$(if $(srctree),$(srctree)/$(src),)) \
+	$(src))
 
 #
 # Prevent misuse when Kernel configurations are not present by default

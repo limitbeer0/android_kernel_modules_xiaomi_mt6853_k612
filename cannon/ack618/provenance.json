@@ -1,0 +1,9 @@
+{
+  "kernel_source_revision": "17b650a4e41bcd55cf8ae2502bf4cb410fd0452c",
+  "kernel_tag": "android17-6.18-2026-12_r1",
+  "build_id": "17093686",
+  "clang_revision": "r596125",
+  "image_sha256": "dd647ac31ce647ce98a3a2f7fc53635a4dff20e9a179f3065b6fdd18f27de53c",
+  "boot_sha256": "fe941a5fd1e8ca6eabb8a3041ea8ad356bc1f404a063eb3a599fc9142e14b5c8",
+  "source_baseline": "2ef3d8ddb4660ed4616828c1ec93ae544991d68f"
+}

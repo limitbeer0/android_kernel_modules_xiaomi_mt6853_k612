@@ -3842,7 +3842,7 @@ static int mt6359_gauge_probe(struct platform_device *pdev)
 	gauge->psy_desc.get_property = psy_gauge_get_property;
 	gauge->psy_desc.set_property = psy_gauge_set_property;
 	gauge->psy_cfg.drv_data = gauge;
-	gauge->psy_cfg.of_node = pdev->dev.of_node;
+	gauge->psy_cfg.fwnode = dev_fwnode(&pdev->dev);
 	gauge->psy = power_supply_register(&pdev->dev, &gauge->psy_desc,
 			&gauge->psy_cfg);
 	mt6359_sysfs_create_group(gauge);

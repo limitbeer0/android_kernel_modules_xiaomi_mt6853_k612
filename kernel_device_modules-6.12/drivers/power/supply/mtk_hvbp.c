@@ -2981,7 +2981,7 @@ static inline void hvbp_wakeup_algo_thread(struct hvbp_algo_data *data)
 	wake_up_interruptible(&data->wq);
 }
 
-static enum alarmtimer_restart
+static void
 hvbp_algo_timer_cb(struct alarm *alarm, ktime_t now)
 {
 	struct hvbp_algo_data *data =
@@ -2989,7 +2989,6 @@ hvbp_algo_timer_cb(struct alarm *alarm, ktime_t now)
 
 	HVBP_DBG("++\n");
 	hvbp_wakeup_algo_thread(data);
-	return ALARMTIMER_NORESTART;
 }
 
 /*

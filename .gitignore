@@ -2,3 +2,13 @@
 out/
 out-cannon/
 cannon/__pycache__/
+
+# External module build outputs
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+Module.symvers
+modules.order
+protected_module_names_list

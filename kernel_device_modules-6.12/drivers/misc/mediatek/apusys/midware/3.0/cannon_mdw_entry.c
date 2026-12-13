@@ -86,5 +86,5 @@ static void __exit cannon_mdw_exit(void)
 module_init(cannon_mdw_init);
 module_exit(cannon_mdw_exit);
 MODULE_LICENSE("GPL v2");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 MODULE_DESCRIPTION("Cannon APU midware standalone loader");

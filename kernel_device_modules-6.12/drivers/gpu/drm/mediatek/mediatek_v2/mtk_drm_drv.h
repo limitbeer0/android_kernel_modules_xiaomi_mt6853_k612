@@ -206,6 +206,7 @@ enum drm_kernel_pm_status {
 };
 struct mtk_drm_kernel_pm {
 	bool shutdown;
+	bool notifier_registered;
 	struct notifier_block nb;	/* Kernel suspend and resume event */
 	struct notifier_block vcp_nb;	/* VCP suspend and resume event */
 	struct mutex lock;		/* To block any request after kernel suspend */

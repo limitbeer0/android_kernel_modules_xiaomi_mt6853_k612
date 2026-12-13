@@ -54,6 +54,17 @@ struct arm_smmu_device;
 #define IOMMU_DEV_FEAT_STE_COHERENT		(MTK_IOMMU_DEV_FEAT_BASE + 2)
 #define MASTER_FEATURE_COUNT_EXTENDED		(MTK_IOMMU_DEV_FEAT_BASE + 3)
 
+/*
+ * 6.18 removed the iommu device feature API (and its enum) from the core.
+ * The vendor SMMUv3 backend still describes the MTK private features with
+ * this type, so provide it locally for the code that is built from here.
+ */
+enum iommu_dev_features {
+	IOMMU_DEV_FEAT_AUX,
+	IOMMU_DEV_FEAT_SVA,
+	IOMMU_DEV_FEAT_IOPF,
+};
+
 /* MTK impl share smmu structure memory to hypervisor */
 #define HYP_SMMU_CMDQ_SHARE	(0U)
 #define HYP_SMMU_STE_SHARE	(1U)

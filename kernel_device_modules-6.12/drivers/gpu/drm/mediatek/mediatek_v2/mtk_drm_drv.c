@@ -228,7 +228,7 @@ void mtk_aod_scp_ipi_init(struct mtk_aod_scp_cb *cb)
 EXPORT_SYMBOL(mtk_aod_scp_ipi_init);
 
 static ssize_t read_disp_plat_dbg_buf(struct file *filp, struct kobject *kobj,
-	struct bin_attribute *bin_attr, char *buff, loff_t pos, size_t count)
+	const struct bin_attribute *bin_attr, char *buff, loff_t pos, size_t count)
 {
 	ssize_t bytes = 0, ret;
 
@@ -10327,7 +10327,7 @@ static int mtk_drm_kms_init(struct drm_device *drm)
 
 	if (mtk_drm_helper_get_opt(private->helper_opt,
 			MTK_DRM_OPT_USE_M4U)) {
-		if (!iommu_present(&platform_bus_type)) {
+		if (!device_iommu_mapped(drm->dev)) {
 			DDPINFO("%s, iommu not ready\n", __func__);
 			return -EPROBE_DEFER;
 		}
@@ -11736,7 +11736,6 @@ static struct drm_driver mtk_drm_driver = {
 
 	.name = DRIVER_NAME,
 	.desc = DRIVER_DESC,
-	.date = DRIVER_DATE,
 	.major = DRIVER_MAJOR,
 	.minor = DRIVER_MINOR,
 };
@@ -13007,13 +13006,6 @@ void mtk_drm_get_chipid(struct mtk_drm_private *private)
 		private->sw_ver, chip_id->hw_ver, chip_id->hw_code, chip_id->hw_subcode);
 }
 
-#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
-static void cannon_drm_unregister_pm(void *data)
-{
-	unregister_pm_notifier(data);
-}
-#endif
-
 static int mtk_drm_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -13227,19 +13219,12 @@ SKIP_MMLSYS_CONFIG:
 	private->kernel_pm.nb.priority = 1;
 	private->kernel_pm.nb.notifier_call = mtk_drm_pm_notifier;
 	ret = register_pm_notifier(&private->kernel_pm.nb);
-	if (ret)
+	private->kernel_pm.notifier_registered = !ret;
+	if (ret) {
 		DDPMSG("register_pm_notifier failed %d", ret);
-#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
-	if (ret)
-		return ret;
-	/* Probe may defer after this point. Never leave a notifier into devm
-	 * memory behind for the next attempt or a suspend notification.
-	 */
-	ret = devm_add_action_or_reset(dev, cannon_drm_unregister_pm,
-				      &private->kernel_pm.nb);
-	if (ret)
-		return ret;
-#endif
+		if (IS_ENABLED(CONFIG_CANNON_BRINGUP) || of_machine_is_compatible("xiaomi,cannon"))
+			return ret;
+	}
 
 #if IS_ENABLED(CONFIG_MTK_TINYSYS_VCP_SUPPORT) && !IS_ENABLED(CONFIG_DRM_MEDIATEK_AUTO_YCT)
 	private->kernel_pm.vcp_nb.notifier_call = mtk_drm_vcp_notifier;
@@ -13299,7 +13284,7 @@ SKIP_MMLSYS_CONFIG:
 		ret = sysfs_create_bin_file(&pdev->dev.kobj, &disp_plat_dbg_buf_attr);
 		if (ret) {
 			dev_err(&pdev->dev, "Failed to create disp_plat_dbg buf file\n");
-			return ret;
+			goto err_pm_notifier;
 		}
 		disp_plat_dbg_init();
 	}
@@ -13516,6 +13501,9 @@ err_node:
 
 	sysfs_remove_bin_file(&pdev->dev.kobj, &disp_plat_dbg_buf_attr);
 
+err_pm_notifier:
+	if (private->kernel_pm.notifier_registered)
+		unregister_pm_notifier(&private->kernel_pm.nb);
 	return ret;
 }
 
@@ -13550,10 +13538,8 @@ static void mtk_drm_remove(struct platform_device *pdev)
 	struct drm_device *drm = private->drm;
 	int i;
 
-#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
-	devm_release_action(&pdev->dev, cannon_drm_unregister_pm,
-			    &private->kernel_pm.nb);
-#endif
+	if (private->kernel_pm.notifier_registered)
+		unregister_pm_notifier(&private->kernel_pm.nb);
 	drm_dev_unregister(drm);
 	mtk_drm_kms_deinit(drm);
 	drm_dev_put(drm);
@@ -13816,5 +13802,5 @@ MODULE_SOFTDEP("pre: panel-serdes-max96789");
 #endif
 MODULE_AUTHOR("YT SHEN <yt.shen@mediatek.com>");
 MODULE_DESCRIPTION("Mediatek SoC DRM driver");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 MODULE_LICENSE("GPL v2");

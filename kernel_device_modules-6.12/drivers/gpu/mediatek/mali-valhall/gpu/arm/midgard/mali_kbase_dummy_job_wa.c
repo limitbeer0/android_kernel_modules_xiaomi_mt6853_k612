@@ -267,6 +267,30 @@ static bool wa_blob_load_needed(struct kbase_device *kbdev)
 	return false;
 }
 
+int kbase_dummy_job_wa_cache(struct kbase_device *kbdev)
+{
+	int err;
+
+	/* Cannon supplies the blob on the boot ramdisk. The first open can
+	 * occur after switch_root, when that firmware path is gone.
+	 */
+	if (!of_machine_is_compatible("xiaomi,cannon") || !wa_blob_load_needed(kbdev))
+		return 0;
+
+	err = request_firmware(&kbdev->dummy_job_wa_firmware,
+			       DUMMY_JOB_WA_BINARY_NAME, kbdev->dev);
+	if (!err)
+		dev_info(kbdev->dev, "Retained boot WA firmware (%zu bytes)\n",
+			 kbdev->dummy_job_wa_firmware->size);
+	return err;
+}
+
+void kbase_dummy_job_wa_uncache(struct kbase_device *kbdev)
+{
+	release_firmware(kbdev->dummy_job_wa_firmware);
+	kbdev->dummy_job_wa_firmware = NULL;
+}
+
 int kbase_dummy_job_wa_load(struct kbase_device *kbdev)
 {
 	const struct firmware *firmware;
@@ -287,7 +311,8 @@ int kbase_dummy_job_wa_load(struct kbase_device *kbdev)
 		return 0;
 
 	/* load the wa */
-	err = request_firmware(&firmware, wa_name, kbdev->dev);
+	firmware = kbdev->dummy_job_wa_firmware;
+	err = firmware ? 0 : request_firmware(&firmware, wa_name, kbdev->dev);
 
 	if (err) {
 		dev_err(kbdev->dev, "WA blob missing. Please refer to the Arm Mali DDK Valhall Release Notes, "
@@ -404,7 +429,8 @@ int kbase_dummy_job_wa_load(struct kbase_device *kbdev)
 		blob_offset = blob->blob_offset; /* follow chain */
 	}
 
-	release_firmware(firmware);
+	if (firmware != kbdev->dummy_job_wa_firmware)
+		release_firmware(firmware);
 
 	kbasep_js_schedule_privileged_ctx(kbdev, kctx);
 
@@ -420,7 +446,8 @@ int kbase_dummy_job_wa_load(struct kbase_device *kbdev)
 bad_fw:
 	kbase_destroy_context(kctx);
 no_ctx:
-	release_firmware(firmware);
+	if (firmware != kbdev->dummy_job_wa_firmware)
+		release_firmware(firmware);
 	return -EFAULT;
 }
 
