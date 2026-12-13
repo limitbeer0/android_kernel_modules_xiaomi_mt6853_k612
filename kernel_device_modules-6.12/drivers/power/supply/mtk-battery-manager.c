@@ -522,7 +522,7 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 
 }
 
-static enum alarmtimer_restart power_misc_kthread_bm_timer_func(
+static void power_misc_kthread_bm_timer_func(
 	struct alarm *alarm, ktime_t now)
 {
 	struct shutdown_controller *info =
@@ -534,10 +534,9 @@ static enum alarmtimer_restart power_misc_kthread_bm_timer_func(
 	info->timeout |= 0x1 << BATTERY_MANAGER;
 	spin_unlock_irqrestore(&info->slock, flags);
 	wake_up_power_misc(info);
-	return ALARMTIMER_NORESTART;
 }
 
-static enum alarmtimer_restart power_misc_kthread_gm2_timer_func(
+static void power_misc_kthread_gm2_timer_func(
 	struct alarm *alarm, ktime_t now)
 {
 	struct shutdown_controller *info =
@@ -549,10 +548,9 @@ static enum alarmtimer_restart power_misc_kthread_gm2_timer_func(
 	info->timeout |= 0x1 << BATTERY_SLAVE;
 	spin_unlock_irqrestore(&info->slock, flags);
 	wake_up_power_misc(info);
-	return ALARMTIMER_NORESTART;
 }
 
-static enum alarmtimer_restart power_misc_kthread_gm1_timer_func(
+static void power_misc_kthread_gm1_timer_func(
 	struct alarm *alarm, ktime_t now)
 {
 	struct shutdown_controller *info =
@@ -564,7 +562,6 @@ static enum alarmtimer_restart power_misc_kthread_gm1_timer_func(
 	info->timeout |= 0x1 << BATTERY_MAIN;
 	spin_unlock_irqrestore(&info->slock, flags);
 	wake_up_power_misc(info);
-	return ALARMTIMER_NORESTART;
 }
 
 
@@ -875,7 +872,7 @@ void battery_manager_thread_hrtimer_init(struct mtk_battery_manager *bm)
 	ktime_t ktime;
 
 	ktime = ktime_set(10, 0);
-	hrtimer_init(&bm->bm_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_setup(&bm->bm_hrtimer, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	bm->bm_hrtimer.function = battery_manager_thread_hrtimer_func;
 	hrtimer_start(&bm->bm_hrtimer, ktime, HRTIMER_MODE_REL);
 }
@@ -948,7 +945,7 @@ static int bm_pm_event(struct notifier_block *notifier,
 #endif /* CONFIG_PM */
 
 #ifdef BM_USE_ALARM_TIMER
-enum alarmtimer_restart battery_manager_thread_alarm_func(
+void battery_manager_thread_alarm_func(
 	struct alarm *alarm, ktime_t now)
 {
 	struct mtk_battery_manager *bm;
@@ -968,7 +965,6 @@ enum alarmtimer_restart battery_manager_thread_alarm_func(
 		spin_unlock_irqrestore(&bm->slock, flags);
 	}
 
-	return ALARMTIMER_NORESTART;
 }
 
 void battery_manager_thread_alarm_init(struct mtk_battery_manager *bm)
@@ -1300,7 +1296,7 @@ static int bs_psy_get_property(struct power_supply *psy,
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
 		if (IS_ERR_OR_NULL(bs_data->chg_psy)) {
-			bs_data->chg_psy = devm_power_supply_get_by_phandle(
+			bs_data->chg_psy = devm_power_supply_get_by_reference(
 				bm->dev, "charger");
 			pr_err("%s retry to get chg_psy\n", __func__);
 		}
@@ -1383,7 +1379,7 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 	}
 
 	if (IS_ERR_OR_NULL(chg_psy)) {
-		chg_psy = devm_power_supply_get_by_phandle(bm->dev,
+		chg_psy = devm_power_supply_get_by_reference(bm->dev,
 						       "charger");
 		pr_err("%s retry to get chg_psy\n", __func__);
 		bs_data->chg_psy = chg_psy;
@@ -1848,7 +1844,7 @@ static int mtk_bm_probe(struct platform_device *pdev)
 	bm_custom_init_from_header(bm);
 	bm_custom_init_from_dts(pdev, bm);
 
-	psy = devm_power_supply_get_by_phandle(&pdev->dev,
+	psy = devm_power_supply_get_by_reference(&pdev->dev,
 								 "gauge1");
 
 	if (psy == NULL || IS_ERR(psy)) {
@@ -1868,7 +1864,7 @@ static int mtk_bm_probe(struct platform_device *pdev)
 		} else
 			pr_err("[%s]gauge1 is not rdy\n", __func__);
 	}
-	psy = devm_power_supply_get_by_phandle(&pdev->dev,
+	psy = devm_power_supply_get_by_reference(&pdev->dev,
 								 "gauge2");
 
 	if (psy == NULL || IS_ERR(psy)) {
@@ -1934,7 +1930,7 @@ static int mtk_bm_probe(struct platform_device *pdev)
 
 	kthread_run(battery_manager_routine_thread, bm, "battery_manager_thread");
 
-	bm->bs_data.chg_psy = devm_power_supply_get_by_phandle(&pdev->dev, "charger");
+	bm->bs_data.chg_psy = devm_power_supply_get_by_reference(&pdev->dev, "charger");
 	if (IS_ERR_OR_NULL(bm->bs_data.chg_psy))
 		pr_err("[%s]Fail to get chg_psy!\n", __func__);
 

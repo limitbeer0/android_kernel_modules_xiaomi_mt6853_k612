@@ -1,0 +1,6 @@
+__pycache__/
+*.img
+*.ko
+*.o
+*.cmd
+*.mod.c

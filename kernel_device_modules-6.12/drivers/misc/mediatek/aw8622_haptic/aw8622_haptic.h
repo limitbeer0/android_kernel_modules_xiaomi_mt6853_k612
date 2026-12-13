@@ -25,7 +25,7 @@ struct aw8622_haptic {
 	/* Hardware info */
 	unsigned int pwm_ch;
 	struct device *dev;
-	int hwen_gpio;
+	struct gpio_desc *hwen_gpio;
 	struct pinctrl *ppinctrl_pwm;
 
 	unsigned int default_pwm_freq;

@@ -15,6 +15,7 @@ u64 mtk_fb_get_modifier(struct drm_framebuffer *fb);
 int mtk_fb_wait(struct drm_framebuffer *fb);
 struct drm_framebuffer *
 mtk_drm_mode_fb_create(struct drm_device *dev, struct drm_file *file,
+		       const struct drm_format_info *info,
 		       const struct drm_mode_fb_cmd2 *cmd);
 struct drm_framebuffer *
 mtk_drm_framebuffer_create(struct drm_device *dev,

@@ -95,3 +95,6 @@ obj-$(CONFIG_MTK_SND_SOC_NEW_ARCH_COMMON) += codec/
 obj-$(CONFIG_MTK_SND_SOC_NEW_ARCH_COMMON) += common_int/
 obj-$(CONFIG_MTK_SND_SOC_NEW_ARCH_COMMON) += mt6765/
 endif
+
+# Legacy MT6853 externally visible helpers predate shared prototypes.
+subdir-ccflags-y += -Wno-error=missing-prototypes

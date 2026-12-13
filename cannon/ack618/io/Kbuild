@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0
+# Cannon uses the gadget-only MTU3 personality. These are driver-local
+# switches, not changes to the GKI configuration or to any shared type.
+obj-m := mtu3.o phy-mtk-tphy.o spi-mt65xx.o mtk_wdt.o
+mtu3-y := mtu3_plat.o mtu3_core.o mtu3_gadget_ep0.o mtu3_gadget.o mtu3_qmu.o
+mtu3-$(CONFIG_TRACING) += mtu3_trace.o
+mtu3-$(CONFIG_DEBUG_FS) += mtu3_debugfs.o
+CFLAGS_mtu3_trace.o += -I$(src)
+$(foreach o,$(mtu3-y),$(eval CFLAGS_$(o) += -DCONFIG_USB_MTU3_GADGET=1))
+CFLAGS_mtu3_plat.o += -DCONFIG_CANNON_BRINGUP=1
+CFLAGS_mtu3_core.o += -DCONFIG_CANNON_BRINGUP=1
+CFLAGS_phy-mtk-tphy.o += -DCONFIG_CANNON_BRINGUP=1

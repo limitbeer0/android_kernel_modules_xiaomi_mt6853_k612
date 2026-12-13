@@ -1196,6 +1196,13 @@ static KOBJ_ATTR_RW(pre_fence_chk);
 
 //-----------------------------------------------------------------------------
 
+
+/*
+ * 6.18 removed FB_EVENT_BLANK and the FB_BLANK_* values from the fbdev
+ * notifier ABI.  Keep the LCD event tracking for older kernels, where
+ * the callback is still fed, and compile it out otherwise.
+ */
+#ifdef FB_EVENT_BLANK
 static struct notifier_block ged_fb_notifier;
 
 static int ged_fb_notifier_callback(struct notifier_block *self,
@@ -1225,6 +1232,7 @@ static int ged_fb_notifier_callback(struct notifier_block *self,
 
 	return 0;
 }
+#endif
 
 struct ged_event_change_entry_t {
 	ged_event_change_fp callback;
@@ -3102,9 +3110,11 @@ GED_ERROR ged_hal_init(void)
 		goto ERROR;
 	}
 
+#ifdef FB_EVENT_BLANK
 	ged_fb_notifier.notifier_call = ged_fb_notifier_callback;
 	if (fb_register_client(&ged_fb_notifier))
 		GED_LOGE("Register fb_notifier fail!\n");
+#endif
 
 	err = ged_sysfs_create_file(hal_kobj, &kobj_attr_eb_dvfs_policy);
 	if (unlikely(err != GED_OK))

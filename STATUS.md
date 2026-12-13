@@ -1,4 +1,12 @@
-# xaga 6.12 移植状态总览
+# Cannon ACK 6.18 最新状态
+
+test218 已验证开机：官方 6.18.39 Image、118 个模块、显示和触摸正常、
+SELinux Enforcing。修复 PTIM 零读数导致的电量误报及自动关机。
+详见 [test218 验证记录](cannon/ack618/TEST218.md) 和 [构建资料](cannon/ack618/README.md)。
+
+以下为上游 xaga 6.12 历史状态，予以保留。
+
+## xaga 6.12 移植状态总览
 
 > **状态基准**: commit `30c80ea`（2026-08-13，分支 `main`，已推送 origin/main；此前 `a05b916` 基准的历史已 rebase，旧 hash 见 §9）
 > **注意**: 提交历史被 rebase 重写过，所有旧文档引用的 hash 均已失效；新旧对照见 §9。

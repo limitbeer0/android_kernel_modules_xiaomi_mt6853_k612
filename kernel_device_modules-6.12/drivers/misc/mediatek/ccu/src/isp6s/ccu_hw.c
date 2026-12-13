@@ -1336,15 +1336,20 @@ int ccu_load_segments(const struct firmware *fw, enum CCU_BIN_TYPE type)
 		ccu_write_reg(ccu_base, RESET, 0x0);
 		udelay(10);
 
+		/* After reset release the MCU runs its halt stub. The vendor
+		 * loop only polled ~3.6ms; on slow boots the CCU misses the
+		 * deadline and the whole sensor path dies. Poll up to ~50ms
+		 * instead. */
+		timeout = 5000;
 		status = ccu_read_reg(ccu_base, CCU_ST);
-		while (!(status & 0x100)) {
+		while (!(status & 0x100) && timeout > 0) {
 			status = ccu_read_reg(ccu_base, CCU_ST);
-			udelay(300);
-			if (timeout < 0 && !(status & 0x100)) {
-				LOG_ERR("ccu halt before load bin, timeout");
-				return -EFAULT;
-			}
+			udelay(10);
 			timeout--;
+		}
+		if (!(status & 0x100)) {
+			LOG_ERR("ccu halt before load bin, timeout");
+			return -EFAULT;
 		}
 	}
 	ehdr = (struct elf32_hdr *)elf_data;

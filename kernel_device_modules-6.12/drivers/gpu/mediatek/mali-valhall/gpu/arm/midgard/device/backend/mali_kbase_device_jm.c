@@ -175,6 +175,8 @@ static const struct kbase_device_init dev_init[] = {
 	  "Populating max frequency failed" },
 	{ kbase_device_misc_init, kbase_device_misc_term,
 	  "Miscellaneous device initialization failed" },
+	{ kbase_dummy_job_wa_cache, kbase_dummy_job_wa_uncache,
+	  "Boot workaround firmware request failed" },
 	{ kbase_device_pcm_dev_init, kbase_device_pcm_dev_term,
 	  "Priority control manager initialization failed" },
 	{ kbase_ctx_sched_init, kbase_ctx_sched_term,

@@ -162,7 +162,6 @@ static struct cpufreq_driver mt6853_cpufreq_driver = {
 	.get = mt6853_cpufreq_get,
 	.init = mt6853_cpufreq_init,
 	.name = "mt-cpufreq",
-	.attr = cpufreq_generic_attr,
 };
 
 static int __init mt6853_cpufreq_port_init(void)

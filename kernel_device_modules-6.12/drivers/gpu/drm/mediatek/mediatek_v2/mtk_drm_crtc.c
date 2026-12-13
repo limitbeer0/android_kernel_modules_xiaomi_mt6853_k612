@@ -17439,12 +17439,8 @@ void mtk_drm_crtc_first_enable(struct drm_crtc *crtc)
 				dsi->output_en = true;
 				dsi->clk_refcnt = 1;
 				if (dsi->panel) {
-					if (drm_panel_prepare(dsi->panel))
-						DDPPR_ERR("%s: panel prepare failed\n",
-							__func__);
-					if (drm_panel_enable(dsi->panel))
-						DDPPR_ERR("%s: panel enable failed\n",
-							__func__);
+					drm_panel_prepare(dsi->panel);
+					drm_panel_enable(dsi->panel);
 				}
 				mtk_dsi_start_engine(dsi);
 			} else {
@@ -24558,8 +24554,7 @@ int mtk_drm_crtc_create(struct drm_device *drm_dev,
 			 drm_crtc_index(&mtk_crtc->base));
 
 		mtk_crtc->wk_lock =
-			wakeup_source_create(mtk_crtc->wk_lock_name);
-		wakeup_source_add(mtk_crtc->wk_lock);
+			wakeup_source_register(NULL, mtk_crtc->wk_lock_name);
 	}
 
 	/* set bpc by panel info */

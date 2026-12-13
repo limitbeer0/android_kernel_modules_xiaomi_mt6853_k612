@@ -292,11 +292,46 @@ Description:
 return:
 	n.a.
 *******************************************************/
+/* Load from boot ramdisk before Android replaces its root filesystem.
+ * Retaining the standard firmware references keeps reset/resume and MP
+ * downloads independent of later filesystem paths. Device resources release
+ * them after remove has drained the driver's workqueues and proc users.
+ */
+static void nvt_release_cached_firmware(void *firmware)
+{
+	release_firmware(firmware);
+}
+
+int nvt_cache_boot_firmware(void)
+{
+	const struct firmware **cache[] = { &ts->boot_fw_cache, &ts->mp_fw_cache };
+	const char *names[] = { ts->fw_name, ts->mp_name };
+	int i, ret;
+
+	if (!IS_ENABLED(CONFIG_TOUCHSCREEN_CANNON_NT36672A))
+		return 0;
+	for (i = 0; i < ARRAY_SIZE(cache); i++) {
+		ret = request_firmware(cache[i], names[i], &ts->client->dev);
+		if (ret)
+			return dev_err_probe(&ts->client->dev, ret,
+				"Cannot load boot firmware %s\n", names[i]);
+		ret = devm_add_action_or_reset(&ts->client->dev,
+			nvt_release_cached_firmware, (void *)*cache[i]);
+		if (ret) {
+			*cache[i] = NULL;
+			return ret;
+		}
+		dev_info(&ts->client->dev, "Retained boot firmware %s (%zu bytes)\n",
+			names[i], (*cache[i])->size);
+	}
+	return 0;
+}
+
 static void update_firmware_release(void)
 {
-	if (fw_entry) {
+	if (fw_entry && fw_entry != ts->boot_fw_cache &&
+	    fw_entry != ts->mp_fw_cache)
 		release_firmware(fw_entry);
-	}
 
 	fw_entry = NULL;
 }
@@ -320,7 +355,15 @@ static int32_t update_firmware_request(const char *filename)
 	while (1) {
 		NVT_LOG("filename is %s\n", filename);
 
-		ret = request_firmware(&fw_entry, filename, &ts->client->dev);
+		if (ts->boot_fw_cache && !strcmp(filename, ts->fw_name)) {
+			fw_entry = ts->boot_fw_cache;
+			ret = 0;
+		} else if (ts->mp_fw_cache && !strcmp(filename, ts->mp_name)) {
+			fw_entry = ts->mp_fw_cache;
+			ret = 0;
+		} else {
+			ret = request_firmware(&fw_entry, filename, &ts->client->dev);
+		}
 		if (ret) {
 			NVT_ERR("firmware load failed, ret=%d\n", ret);
 			goto request_fail;

@@ -221,6 +221,9 @@ static int unhexify(char *obuf, __u8 *ibuf, int len)
 }
 #endif
 
+static_assert(sizeof(struct optee_msg_arg) == 32);
+static_assert(offsetof(struct optee_msg_arg, params) == 32);
+
 int soter_open_session(struct tee_context *ctx,
 		       struct tee_ioctl_open_session_arg *arg,
 		       struct tee_param *param)

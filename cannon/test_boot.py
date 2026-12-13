@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from inspect_stock import boot_parts
 from pack_boot import entry, pack, read_cpio, write_cpio, unpack_ramdisk, guard_test_fstab
@@ -91,6 +92,53 @@ class BootFormatTests(unittest.TestCase):
         self.assertTrue(guarded.startswith(b"# preserve comment\n"))
         self.assertEqual(guard_test_fstab(guarded), guarded)
 
+    def firmware_modules(self, names):
+        manifest = json.loads((self.modules / "manifest.json").read_text())
+        payload = (self.modules / "test.ko").read_bytes()
+        for name in names:
+            (self.modules / (name + ".ko")).write_bytes(payload)
+            manifest["modules"][name] = {"sha256": hashlib.sha256(payload).hexdigest()}
+        (self.modules / "manifest.json").write_text(json.dumps(manifest))
+        (self.modules / "modules.load").write_text(
+            "test.ko\n" + "".join(name + ".ko\n" for name in names))
+
+    def test_gpu_touch_firmware_is_packed_in_boot_ramdisk(self):
+        self.firmware_modules(("nvt36672c", "mali_kbase_mt6853"))
+        firmware_dir = self.modules / "firmware"
+        firmware_dir.mkdir()
+        expected = {"novatek_ts_fw.bin": b"touch application firmware",
+                    "novatek_ts_mp.bin": b"touch MP firmware",
+                    "valhall-1691526.wa": b"GPU workaround firmware"}
+        for name, data in expected.items():
+            (firmware_dir / name).write_bytes(data)
+        with patch("pack_boot.FIRMWARE_DIR", firmware_dir):
+            result = self.build()
+        _, parts = boot_parts(result)
+        _, cpio = unpack_ramdisk(parts["ramdisk"])
+        entries = read_cpio(cpio)
+        for name, data in expected.items():
+            self.assertEqual(entries["lib/firmware/" + name][1], data)
+            self.assertEqual(entries["lib/firmware/" + name][0][1], 0o100644)
+        self.assertEqual(parts["kernel"], self.kernel)
+
+    def test_missing_touch_mp_firmware_rejects_boot(self):
+        self.firmware_modules(("nvt36672c",))
+        firmware_dir = self.modules / "firmware"
+        firmware_dir.mkdir()
+        (firmware_dir / "novatek_ts_fw.bin").write_bytes(b"touch application")
+        with patch("pack_boot.FIRMWARE_DIR", firmware_dir):
+            with self.assertRaisesRegex(ValueError, "novatek_ts_mp.bin"):
+                self.build()
+
+    def test_empty_gpu_firmware_rejects_boot(self):
+        self.firmware_modules(("mali_kbase_mt6853",))
+        firmware_dir = self.modules / "firmware"
+        firmware_dir.mkdir()
+        (firmware_dir / "valhall-1691526.wa").write_bytes(b"")
+        with patch("pack_boot.FIRMWARE_DIR", firmware_dir):
+            with self.assertRaisesRegex(ValueError, "valhall-1691526.wa"):
+                self.build()
+
     def test_reject_changed_module(self):
         (self.modules / "test.ko").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "changed"):
@@ -146,6 +194,13 @@ class BootFormatTests(unittest.TestCase):
         self.assertEqual(read_cpio(cpio)["cannon-watchdog-test"][1], b"A")
         self.assertNotIn("cannon.log_store=1", boot_parts(self.build())[0]["cmdline"])
 
+    def test_long_debug_session_uses_supported_expdb_window(self):
+        image = pack(self.stock, self.kernel, self.dtb, self.loader, self.modules,
+                     watchdog_android=True, native_expdb=True, watchdog_budget=7200)
+        cmdline = boot_parts(image)[0]["cmdline"].split()
+        self.assertIn("mtk_wdt.cannon_budget=7200", cmdline)
+        self.assertIn("cannon.expdb_seconds=1860", cmdline)
+
     def test_panic_recovery_is_enabled_for_each_diagnostic_mode_only(self):
         option = "mtk_wdt.cannon_panic_recovery=1"
         self.assertNotIn(option, boot_parts(self.build())[0]["cmdline"].split())
@@ -157,7 +212,7 @@ class BootFormatTests(unittest.TestCase):
                 self.assertEqual(boot_parts(result)[0]["cmdline"].split().count(option), 1)
 
     def test_adbroot_is_explicit_and_checks_kernel_support(self):
-        with self.assertRaisesRegex(ValueError, "requires the bounded"):
+        with self.assertRaisesRegex(ValueError, "requires the native"):
             pack(self.stock, self.kernel, self.dtb, self.loader, self.modules, adb_root=True)
         with self.assertRaisesRegex(ValueError, "lacks the cannon adbroot"):
             pack(self.stock, self.kernel, self.dtb, self.loader, self.modules,

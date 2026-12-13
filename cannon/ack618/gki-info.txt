@@ -1,0 +1,2 @@
+certify_bootimg_extra_args=--prop ARCH:arm64 --prop BRANCH: --prop KERNEL_RELEASE:6.18.39-android17-6-g17b650a4e41b-ab17093686-4k
+kernel_release=6.18.39-android17-6-g17b650a4e41b-ab17093686-4k

@@ -1,4 +1,12 @@
-# kernel_xiaomi_mt6895-6.12
+# Cannon MT6853T — official ACK 6.18.39
+
+本分支 `cannon-ack6.18` 保存 Redmi Note 9 5G 的 test218 已开机源码。
+官方 Image 未修改，118 个外部模块及固件放入 boot ramdisk；实机显示、触摸正常，
+Android 开机完成，SELinux Enforcing。详见 [ACK 6.18 记录](cannon/ack618/README.md)。
+
+以下为保留的上游 xaga 历史说明，不代表本分支 Cannon 的最新状态。
+
+## Upstream kernel_xiaomi_mt6895-6.12 history
 
 > 移植状态总览见 [STATUS.md](STATUS.md)（基准 commit `30c80ea`，2026-08-13，已推送 origin/main；历史经 rebase，旧 hash 见 STATUS.md §9）
 > **真机进度（2026-08-13）**: 显示链路根因（PWM0/SPR0 compatible）闭环后，**编译产物可进入 recovery 且显示正常**（开机过程 LK→内核早期会花屏，进 recovery 后正常，仅描述未修复）。**进系统（正常 Android boot）需要 blob 支持**——本仓库只含内核 + GPL 模块源码，完整系统还需小米/MTK 专有 blob（TEE/gz/mcupm/sspm 固件、vendor 分区专有二进制等），详见 STATUS.md §6.7/§6.8/§10

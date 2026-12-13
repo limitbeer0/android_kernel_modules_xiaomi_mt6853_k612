@@ -1,0 +1,718 @@
+{
+  "status": "host-verified-awaiting-device",
+  "kernel_release": "6.18.39-android17-6-g17b650a4e41b-ab17093686-4k",
+  "kernel_sha256": "dd647ac31ce647ce98a3a2f7fc53635a4dff20e9a179f3065b6fdd18f27de53c",
+  "boot_sha256": "fe941a5fd1e8ca6eabb8a3041ea8ad356bc1f404a063eb3a599fc9142e14b5c8",
+  "bytes": 25237504,
+  "modules": [
+    {
+      "name": "mtk_wdt.ko",
+      "sha256": "6a10b9a569ba48d20decbcfa0ca9b0cef50de95817c5138b01e61c2bb42f30be",
+      "strong_imports": 29,
+      "checked_crcs": 30
+    },
+    {
+      "name": "clk-common.ko",
+      "sha256": "59cc78c157a038cb2f591cacc507cf26aec1ba8007602799de5769918e0aa5da",
+      "strong_imports": 53,
+      "checked_crcs": 54
+    },
+    {
+      "name": "clk-mt6853.ko",
+      "sha256": "e43e1a77a07a4096c7d96a42bd06bc6771f23ebe4d5d17cda95044863fdf75a7",
+      "strong_imports": 21,
+      "checked_crcs": 22
+    },
+    {
+      "name": "clk-mt6853-impc.ko",
+      "sha256": "10bb1d48f38c679413258c2cfbf09d0162bb6ba3797784da2d4ba40b183d17db",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-impe.ko",
+      "sha256": "c70961f14719bd2f0588841b3c036093924ce881a4bce740756dd7d0ee5611c8",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-impn.ko",
+      "sha256": "af05452f626a31170560e1746a06648ad8b71dfe78a1f80f115b67c3227b6449",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-imps.ko",
+      "sha256": "e913c23fa401c7747123b26268199b6cf412d782add36b09f6ce1bf5720a9072",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-impw.ko",
+      "sha256": "d65b56190401761f764b03614d97f851f6335313997aab3bd1119188b7cc9a36",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-impws.ko",
+      "sha256": "8d2b06fd15d3b9d36f67e033e936d4068989234e02a32c02ddbacd50f4f81829",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "pinctrl-mtk-v2.ko",
+      "sha256": "d4b0e6cbe98b4a63996cf0790f5d8f0d1cf7b5f308f1f0eb2032db46e76c6b76",
+      "strong_imports": 69,
+      "checked_crcs": 70
+    },
+    {
+      "name": "pinctrl-mt6853.ko",
+      "sha256": "32dd5c8b2940a91ab2e090549e898ba2684bdeec215378107004f8fb27f36094",
+      "strong_imports": 9,
+      "checked_crcs": 10
+    },
+    {
+      "name": "mtk-pmic-wrap.ko",
+      "sha256": "57f80d1712e83808a32fae0694d343f6c33c9fd42751ce194a8ce88bce3ac4cc",
+      "strong_imports": 39,
+      "checked_crcs": 40
+    },
+    {
+      "name": "mt6397.ko",
+      "sha256": "660bfe3e6540198f45428cfb875310cd6f4b09c83679ebb082be9ce70eea0818",
+      "strong_imports": 31,
+      "checked_crcs": 32
+    },
+    {
+      "name": "mt6359p-regulator.ko",
+      "sha256": "268f696b825cd64d8d0ece66c3ef23d230938dc00683d5359e3beb2e02d8eaaf",
+      "strong_imports": 20,
+      "checked_crcs": 21
+    },
+    {
+      "name": "rpmb-mtk-core.ko",
+      "sha256": "83d0e867493f7b808b8049acb5d2ca18103c06a3b952b35e0636463b4495aac9",
+      "strong_imports": 44,
+      "checked_crcs": 45
+    },
+    {
+      "name": "ufs-mt6853.ko",
+      "sha256": "ed475e5fc3ea76832fd5c912f2b58565894d01b9b5a60f1806146127ec18eba5",
+      "strong_imports": 52,
+      "checked_crcs": 53
+    },
+    {
+      "name": "cannon-scpsys-core.ko",
+      "sha256": "1f96c86f41557128c19fac91ea1821b56309bd87154cfec0ca42e03bbb54a5e9",
+      "strong_imports": 53,
+      "checked_crcs": 54
+    },
+    {
+      "name": "mtk-scpsys-mt6853.ko",
+      "sha256": "8ed5cc0d58d5d667a920fbbb0162cd654d3ff5df0864f72261a20e86a1a6088a",
+      "strong_imports": 10,
+      "checked_crcs": 11
+    },
+    {
+      "name": "phy-mtk-tphy.ko",
+      "sha256": "46d95fcd79b3e8f6ed91092b2610957c57cb6649a6d82e8bea8ab7350948d573",
+      "strong_imports": 48,
+      "checked_crcs": 49
+    },
+    {
+      "name": "mtu3.ko",
+      "sha256": "a869e6a8cde3a7d56e3188b14c9b52f29642332dca6f51c2f17f516d97fe5fe2",
+      "strong_imports": 135,
+      "checked_crcs": 136
+    },
+    {
+      "name": "spi-mt65xx.ko",
+      "sha256": "3cb409842e445405e23df23515478f41959bdb1145e1045f14d9ad05f84fa522",
+      "strong_imports": 66,
+      "checked_crcs": 67
+    },
+    {
+      "name": "cannon-fscrypt-legacy.ko",
+      "sha256": "706fe4685a8279203b73b06840a0bf13b28abdeadd62eec82ac177ed81191902",
+      "strong_imports": 10,
+      "checked_crcs": 11
+    },
+    {
+      "name": "clk-mt6853-apu0.ko",
+      "sha256": "0a557aaa967f197bc5afbfe623108e653001dfc99771061ba15e1e761d562004",
+      "strong_imports": 9,
+      "checked_crcs": 10
+    },
+    {
+      "name": "clk-mt6853-apu1.ko",
+      "sha256": "41629d5dac95431b428d3e83f3267e2c8fa7f8a07eedb61e492946a6a31a069c",
+      "strong_imports": 9,
+      "checked_crcs": 10
+    },
+    {
+      "name": "clk-mt6853-apuv.ko",
+      "sha256": "8623681dde8dc2b4703993da317955523868bac82377e7bc1d66d59d6a1643da",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-apuc.ko",
+      "sha256": "3ad5c28bc5bb3565cb20214392ce6ba1c5b2d21e5f03be3ccbe98ce75c21f041",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-audsys.ko",
+      "sha256": "1bf199af3e596a7222a869e030801bb0b7989d79543e208b1a2d2c101a424c72",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-cam_m.ko",
+      "sha256": "6c5ba6bd4fb37c95e8852703ec2916ff38378bda7a8db7548b646d2806fa3fa4",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-cam_ra.ko",
+      "sha256": "02cdd11e0c9f9e453a80f4e43f8583774e8ecb3ed1a8ec3412c3b5c776416b82",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-cam_rb.ko",
+      "sha256": "cfe428462cbe4ea740a8dd8f6d013af6ee502e724706c6eeaeb6f2c41639fdf3",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-imgsys1.ko",
+      "sha256": "d0b6fee1f99ec0afa20f0a6c8cc6d4591c52909fd818f7f8001d6e4324ce30e7",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-imgsys2.ko",
+      "sha256": "6019d424867b9e188915f2047d9533c3d81158118e8914955b1cc29e0cce7a97",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-ipe.ko",
+      "sha256": "6c529a3988de746a956415f0eb63a032fda6b7d498f4e41cda7076bec751f12b",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-mdp.ko",
+      "sha256": "a776c31ffe5e9fe187b79b856ab8105a6d3a080d4b7862cdbd4ea48909fa8cb1",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-mfg.ko",
+      "sha256": "978e08f5e3141a5a57f8c0719780b77ebd40ed07c77b2a1ca5bee5264e0a047e",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-mm.ko",
+      "sha256": "19498c3b7674cfb49038f8f71875ba84c20472b3d61bcdc44200340141300123",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-scp_par.ko",
+      "sha256": "bc5b94d59bdd8a7b0d18b88dd4f33aa3c86d1e336718ca2806f0d4ffb940ea9f",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-vdec.ko",
+      "sha256": "234ce5f4589bc06d27844b1079e92b61760903b14e317f352c9ecbb9ce667b2a",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "clk-mt6853-venc.ko",
+      "sha256": "4cbff80027a39a7c40837b092200463e610e9c6fdc66dfb69a915fa6d75cdb50",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "pinctrl-mtk-common-v2_debug.ko",
+      "sha256": "ccb6f3b319e7c52aa954c1582af8d578bdcfb794ee2694a2b6aec056d230b79a",
+      "strong_imports": 33,
+      "checked_crcs": 34
+    },
+    {
+      "name": "mtk-dvfsrc.ko",
+      "sha256": "27902fe0d4a11798e574bf459afbf57b74c4bb811e016b28e611f9b2435f5c74",
+      "strong_imports": 52,
+      "checked_crcs": 53
+    },
+    {
+      "name": "mtk-emi.ko",
+      "sha256": "4b7e6366c1152ffebaf1cd3e3e1464f799c77bd5e5c17df6088a46c80d20b4f1",
+      "strong_imports": 20,
+      "checked_crcs": 21
+    },
+    {
+      "name": "cannon-emi-probe.ko",
+      "sha256": "669d98341d32e7e4e2ecf118cbf878e2238c0595a938588f239c8145d70efbca",
+      "strong_imports": 15,
+      "checked_crcs": 16
+    },
+    {
+      "name": "mtk-smi.ko",
+      "sha256": "45b622ac123ca857760ac71ea7c762d8abd135fd178e5eea2ad685dd7ec74a8d",
+      "strong_imports": 68,
+      "checked_crcs": 69
+    },
+    {
+      "name": "mtk_dramc.ko",
+      "sha256": "ee25c53ee3ebfbc788cb44daea34e85b0041747f40f9e2ccdfee13d14da707dd",
+      "strong_imports": 22,
+      "checked_crcs": 23
+    },
+    {
+      "name": "mtk-icc-core.ko",
+      "sha256": "be1848b7d56ff3aef932d38bd59ea804e1e8c99c4faeffaa74c221e6ebbc1933",
+      "strong_imports": 50,
+      "checked_crcs": 51
+    },
+    {
+      "name": "mmqos-common.ko",
+      "sha256": "3c3be204617dbffc1092fd1620750244b21bed3063876610f68736a3c235d5fb",
+      "strong_imports": 126,
+      "checked_crcs": 127
+    },
+    {
+      "name": "mmqos-mt6853.ko",
+      "sha256": "31d1d5835bb575492f9dce1e8d10378944c96d4388524602772bafa3f7c9bc6e",
+      "strong_imports": 4,
+      "checked_crcs": 5
+    },
+    {
+      "name": "cannon-mmqos-probe.ko",
+      "sha256": "908117ffe528d4661bf6cac41828b61b23d2467f9ce012aa8093f58a8198e5cf",
+      "strong_imports": 22,
+      "checked_crcs": 23
+    },
+    {
+      "name": "mt6360-core.ko",
+      "sha256": "e62339d34355b8f687726183b483c2f913f90aca1e6f915f9e5f473bbc8621a7",
+      "strong_imports": 28,
+      "checked_crcs": 29
+    },
+    {
+      "name": "mtk-dvfsrc-regulator.ko",
+      "sha256": "ce635c80272c9cdf0a1e8e90b3cddbd3c9a29a4a909c4860b76cfbd2d6c20511",
+      "strong_imports": 15,
+      "checked_crcs": 16
+    },
+    {
+      "name": "mt6360-regulator.ko",
+      "sha256": "01a3ff18b2dbb07dd81519283326ce59edd558bb583ad58897e539e0fa6fbeec",
+      "strong_imports": 31,
+      "checked_crcs": 32
+    },
+    {
+      "name": "fan53870-ldo.ko",
+      "sha256": "6a6d3f9afc3363fa05c2da88aed7e76cf83c5a884b943269821ffdebb136ba55",
+      "strong_imports": 27,
+      "checked_crcs": 28
+    },
+    {
+      "name": "mtk-pmic-keys.ko",
+      "sha256": "6c8ef1a6ad5ce9f9919b44a357cac80b29744cdcc35aeb75d3fde0cbac732639",
+      "strong_imports": 32,
+      "checked_crcs": 33
+    },
+    {
+      "name": "ccu_isp6s.ko",
+      "sha256": "57bf0a21024d4c9fb0e503894cf6eaaecf583bbcd6f2f2b7fd5f30ac61a5d9b3",
+      "strong_imports": 111,
+      "checked_crcs": 112
+    },
+    {
+      "name": "isee.ko",
+      "sha256": "b0400a8e88721502b195ed1d477bc32111ecd7c66c85873ff54117066239cf4f",
+      "strong_imports": 128,
+      "checked_crcs": 129
+    },
+    {
+      "name": "mtk_panel_ext.ko",
+      "sha256": "a29ad9172a1c686534d8bef017d30bd4a13b0b5410c8eb821107be25b7d93a88",
+      "strong_imports": 6,
+      "checked_crcs": 7
+    },
+    {
+      "name": "double_click.ko",
+      "sha256": "98531a0fa1598f3841044046c5e8e803d79d463b4a4ab55d7a32ba20f8faa089",
+      "strong_imports": 0,
+      "checked_crcs": 1
+    },
+    {
+      "name": "mtk-cmdq-drv-ext.ko",
+      "sha256": "952b6fabc0ec9805b15fac90d075b9c996545aacfe90e87ce2be7cea2166b03d",
+      "strong_imports": 131,
+      "checked_crcs": 132
+    },
+    {
+      "name": "leds-mtk.ko",
+      "sha256": "d40b7eeaf3112108a013d609c268b66f297637c245dbb38664f078b53545a294",
+      "strong_imports": 27,
+      "checked_crcs": 28
+    },
+    {
+      "name": "mtk_sync.ko",
+      "sha256": "06a279fabf0dc3200e15e5df7f9e6cf442b8e6340a5b1f5c5d5b4de9ab5665ce",
+      "strong_imports": 29,
+      "checked_crcs": 30
+    },
+    {
+      "name": "drm_dma_helper.ko",
+      "sha256": "222ef3b88cd8be853e436004e9386d1a42c57a1f637156e704ac780c3b11e652",
+      "strong_imports": 38,
+      "checked_crcs": 39
+    },
+    {
+      "name": "mtk_disp_notify.ko",
+      "sha256": "78d20f6ffee4a197a8d9e8af11547ad4f996822145d9d47861a96d682f377555",
+      "strong_imports": 4,
+      "checked_crcs": 5
+    },
+    {
+      "name": "cmdq_helper_inf.ko",
+      "sha256": "c4568b991976438ca92199ed9f81d907f4b50652e7c43a4edd01df4b551709a7",
+      "strong_imports": 4,
+      "checked_crcs": 5
+    },
+    {
+      "name": "drm_display_helper.ko",
+      "sha256": "30d89a701cc6d24d8d6074d7c30d2e72d00b4f188ab3dca27ca8a3fe097f24ed",
+      "strong_imports": 144,
+      "checked_crcs": 145
+    },
+    {
+      "name": "mediatek-drm.ko",
+      "sha256": "22cd5443f58fd60d4cb9096899b96c2a97496db338b733986d8611ecc737d204",
+      "strong_imports": 591,
+      "checked_crcs": 592
+    },
+    {
+      "name": "leds-lm36273.ko",
+      "sha256": "fabdb358e06c67945714bb74f1c56b6db39147a93a769def7697401e0d2e7666",
+      "strong_imports": 12,
+      "checked_crcs": 13
+    },
+    {
+      "name": "panel_j22_42_02_0a_vdo.ko",
+      "sha256": "e02b0ab3052a0043f0868e4cd48f8861f4b3c9ebdb2762f511bd8f9ddf5d41e2",
+      "strong_imports": 37,
+      "checked_crcs": 38
+    },
+    {
+      "name": "panel_j22_43_03_0b_vdo.ko",
+      "sha256": "3c4391988af85d33049d6a6f5caf593344c447c10e2263c952208e64502d3939",
+      "strong_imports": 36,
+      "checked_crcs": 37
+    },
+    {
+      "name": "panel_j22_43_03_0c_vdo.ko",
+      "sha256": "0a3b7cdbcbbb45c84cb49813c49d7d2987676fc6990e3b8cceb243f699d05ba1",
+      "strong_imports": 36,
+      "checked_crcs": 37
+    },
+    {
+      "name": "nvt36672c.ko",
+      "sha256": "7f1eb1e7820dba4fb0f06659242ee198348a78a1a818c7c3b99236c3cdbc837a",
+      "strong_imports": 124,
+      "checked_crcs": 125
+    },
+    {
+      "name": "mtk_gpu_hal.ko",
+      "sha256": "154ece14c197fec9028618e63783379fea896a189d802d0d9fe9ba0e3394fc3f",
+      "strong_imports": 10,
+      "checked_crcs": 11
+    },
+    {
+      "name": "mtk_gpufreq_wrapper_legacy.ko",
+      "sha256": "cb0556d47639b6180c23ea43b2de6f066cb82eee880e18f001507ca87a5cc627",
+      "strong_imports": 35,
+      "checked_crcs": 36
+    },
+    {
+      "name": "mtk_system_heap.ko",
+      "sha256": "8d85b2002a4c03344e26a979ab2ae1885d5f3e2fef1b75dce7d26f561224d6a5",
+      "strong_imports": 111,
+      "checked_crcs": 112
+    },
+    {
+      "name": "mtk_gpu_qos.ko",
+      "sha256": "2a79e04a07813cc8e69af694cc89304a87e5284c82917fd1a7e925405e64bf5b",
+      "strong_imports": 35,
+      "checked_crcs": 36
+    },
+    {
+      "name": "thermal_interface.ko",
+      "sha256": "f11a84ad2e58015e0e1ad5322b86cd92e6057bfccc394edc0064796fcdb13540",
+      "strong_imports": 94,
+      "checked_crcs": 95
+    },
+    {
+      "name": "ged.ko",
+      "sha256": "b63e39b5cab406dcf525b30e162c16108fdf3251f4812853ef02fed5b76b983d",
+      "strong_imports": 214,
+      "checked_crcs": 215
+    },
+    {
+      "name": "mtk_gpufreq_mt6853.ko",
+      "sha256": "6b4df53ec06e289d8a4fba3cba2e93316ae94f44a5ee390ecb03c5012fd14d13",
+      "strong_imports": 50,
+      "checked_crcs": 51
+    },
+    {
+      "name": "memory_group_manager.ko",
+      "sha256": "adc4d1e86f797656a1cee22368d9942b89000c84714a2f66834864e4981e3f66",
+      "strong_imports": 23,
+      "checked_crcs": 24
+    },
+    {
+      "name": "mali_prot_alloc.ko",
+      "sha256": "5182727a1a311df0dd59a93b59901e93f195f26d203aaf4ad9b188044ccac697",
+      "strong_imports": 17,
+      "checked_crcs": 18
+    },
+    {
+      "name": "mali_kbase_mt6853.ko",
+      "sha256": "308354e6d6f03f2b92c55ecc61428478c2544d134d6aec097ed7701c9f2e91c0",
+      "strong_imports": 324,
+      "checked_crcs": 325
+    },
+    {
+      "name": "leds-mtk-disp.ko",
+      "sha256": "d7481247886491bceebeaffa05c8fef62997e0d1508f89118aad6f7c3b9c09bf",
+      "strong_imports": 16,
+      "checked_crcs": 17
+    },
+    {
+      "name": "leds-mtk-pwm.ko",
+      "sha256": "823e68f344c4fb035106a24b55bbfe1eede12e80295f79dab20508b3fe7262a7",
+      "strong_imports": 14,
+      "checked_crcs": 15
+    },
+    {
+      "name": "regulator-vibrator.ko",
+      "sha256": "775ecbd70b729b5b80484079e2ca6ec1801e91a82243cbe0de28b81614f23fcd",
+      "strong_imports": 19,
+      "checked_crcs": 20
+    },
+    {
+      "name": "i2c-mt65xx.ko",
+      "sha256": "52644e7b43698e79f7c7b1ee00f90820068a84e8124077f8da190e9b8e6aca6f",
+      "strong_imports": 67,
+      "checked_crcs": 68
+    },
+    {
+      "name": "mt635x-auxadc.ko",
+      "sha256": "4cc824112973174c0048a4d8ac0ad4c64e7c09b74bfe42645d8e56b2d7a8705e",
+      "strong_imports": 41,
+      "checked_crcs": 42
+    },
+    {
+      "name": "kfifo_buf.ko",
+      "sha256": "7bf65340e658533e5bfbdab8e57aa673099d61203ee65a4bfd9aed26f439df1e",
+      "strong_imports": 22,
+      "checked_crcs": 23
+    },
+    {
+      "name": "industrialio-triggered-buffer.ko",
+      "sha256": "015071f680bf2603e098b490bbc60f80ff2418d07a068f40bdc97f28ca41ccc8",
+      "strong_imports": 7,
+      "checked_crcs": 8
+    },
+    {
+      "name": "mt6360-adc.ko",
+      "sha256": "836c9bf544acf2ce37ec6223f8cd21f31d75b5c1af091e8a237a7cb98fc7134d",
+      "strong_imports": 23,
+      "checked_crcs": 24
+    },
+    {
+      "name": "mt6360_charger.ko",
+      "sha256": "5e459ca01e9c0d04d586b1463e164baa22b20bf395e164c9627b16e24d0316bb",
+      "strong_imports": 33,
+      "checked_crcs": 34
+    },
+    {
+      "name": "mt6359p-battery.ko",
+      "sha256": "8e22c1017ef7476757c75a57a27b3968b0a5c6e4175bed15a42089c2d5a83c85",
+      "strong_imports": 110,
+      "checked_crcs": 111
+    },
+    {
+      "name": "snd-soc-mt6359.ko",
+      "sha256": "f360f8d9b573b830792cd5e1ea591ef43a4dfa88c50e70026985e75eab5971f2",
+      "strong_imports": 57,
+      "checked_crcs": 58
+    },
+    {
+      "name": "cannon-aw87xxx.ko",
+      "sha256": "a0326f9e0dd646e12a7625fb43d96920f672f1703d607e82299ba8a4a3da016d",
+      "strong_imports": 24,
+      "checked_crcs": 25
+    },
+    {
+      "name": "mtk-afe-external.ko",
+      "sha256": "7c49f21b1197d35aff042d08c25c3356552753df61e218bce6f5b8f120529dfb",
+      "strong_imports": 6,
+      "checked_crcs": 7
+    },
+    {
+      "name": "snd-soc-mtk-common.ko",
+      "sha256": "44ed79c5d7db55a3ce976f217a84d1d9967c6fe004027b4d0bc803ce70185d7b",
+      "strong_imports": 57,
+      "checked_crcs": 58
+    },
+    {
+      "name": "mtk-sp-spk-amp.ko",
+      "sha256": "964db2e5c309f51c27336b3e6af75ccce2dac5e500c2c508a293f6b4aed685e2",
+      "strong_imports": 8,
+      "checked_crcs": 9
+    },
+    {
+      "name": "snd-soc-mt6853-afe.ko",
+      "sha256": "92c27a32ef7f53ed97e6c5d17bebc76910bdf46052e2dd85801514a119ede7a8",
+      "strong_imports": 101,
+      "checked_crcs": 102
+    },
+    {
+      "name": "mt6853-mt6359p.ko",
+      "sha256": "84a32380094eca7b0702dd95b1243d49fc26efbee2aca1fdec520704a887f470",
+      "strong_imports": 36,
+      "checked_crcs": 37
+    },
+    {
+      "name": "cannon-fpc1022.ko",
+      "sha256": "5ba855a988fc1f6d46b990ed66a097068abdfc61e675fc9be6d8c036b24929b4",
+      "strong_imports": 67,
+      "checked_crcs": 68
+    },
+    {
+      "name": "imgsensor_isp6s.ko",
+      "sha256": "f7376441dc26c54f3a9f8f939d19eebd8b6f40ec6d7ed0ff7d8d500c20d36913",
+      "strong_imports": 108,
+      "checked_crcs": 109
+    },
+    {
+      "name": "cam_qos.ko",
+      "sha256": "9bd96b822b2002e174971aeb255a1fafad3a1e089597e31ba8c6c97af91410c2",
+      "strong_imports": 29,
+      "checked_crcs": 30
+    },
+    {
+      "name": "archcounter_timesync.ko",
+      "sha256": "d38f9e30c921a37e37980b303196e77d990b4a27b2bb01be958989e68d04e023",
+      "strong_imports": 6,
+      "checked_crcs": 7
+    },
+    {
+      "name": "camera_isp.ko",
+      "sha256": "0cb92d2dc1a6f4a8f872e305fb32beab759f8d7588f4eb88edd10d873a9b303c",
+      "strong_imports": 105,
+      "checked_crcs": 106
+    },
+    {
+      "name": "camera_mfb_isp6s.ko",
+      "sha256": "5f014ffba278d0ec4b348c5cf2a545ac6b134062cb0e83487a21002a14505118",
+      "strong_imports": 121,
+      "checked_crcs": 122
+    },
+    {
+      "name": "camera_rsc_isp6s.ko",
+      "sha256": "6c6e7f8f8671072f1a1b8632e607bcd52c3793ebc07d56cda259e3dfbf6ae9ab",
+      "strong_imports": 103,
+      "checked_crcs": 104
+    },
+    {
+      "name": "mdp_drv_mt6853.ko",
+      "sha256": "674980b0d8702baebe325ceccf71efbc8acfba9e0ed89d04e6721de2f45526ed",
+      "strong_imports": 224,
+      "checked_crcs": 225
+    },
+    {
+      "name": "camera_dip_isp6s.ko",
+      "sha256": "7732d12ecd4f61e80d9790d580e4538d1d9e6e56950ed03a378a195bfc4092d2",
+      "strong_imports": 112,
+      "checked_crcs": 113
+    },
+    {
+      "name": "cannon_apu_power.ko",
+      "sha256": "eb1279dc126b600c6ab5cb32b0de77c8b76dbfae055ecc0c91c71a0052e14d33",
+      "strong_imports": 179,
+      "checked_crcs": 180
+    },
+    {
+      "name": "cannon-ion.ko",
+      "sha256": "f3e1564c555244029a86b8ab6b979eed48772d7fcefd945f17f0e4a90be621e8",
+      "strong_imports": 75,
+      "checked_crcs": 76
+    },
+    {
+      "name": "cmdq-platform-mt6853.ko",
+      "sha256": "ba68ecdcb6ea09322d1fb1ae5ecad86589891842b6573d580d8fa67b86d68406",
+      "strong_imports": 1,
+      "checked_crcs": 2
+    },
+    {
+      "name": "cannon-cmdq-probe.ko",
+      "sha256": "8053af62d539af24d055657cc9476e71fdcef54812bc11877b43569527b99890",
+      "strong_imports": 18,
+      "checked_crcs": 19
+    },
+    {
+      "name": "mtk_iommu.ko",
+      "sha256": "888c3020ba1e581ed542887a142c98b93cd2bf73c10a5ba961bca21931ccec74",
+      "strong_imports": 91,
+      "checked_crcs": 92
+    },
+    {
+      "name": "cannon-iommu-probe.ko",
+      "sha256": "45940695b9dd52e1b593abd021c0d079bb0a9a694c5d2370324504a29962ea23",
+      "strong_imports": 26,
+      "checked_crcs": 27
+    },
+    {
+      "name": "nvmem-mt635x-efuse.ko",
+      "sha256": "791eb9716b0445e65dd135f99b8ad7d5f234470bab00d0d53ee7894221a70266",
+      "strong_imports": 31,
+      "checked_crcs": 32
+    },
+    {
+      "name": "mtk-pwm.ko",
+      "sha256": "a6240494a42171a9a9b91d07603a9f18817a45ae6172b56cd45b7d23f0ebb60b",
+      "strong_imports": 26,
+      "checked_crcs": 27
+    },
+    {
+      "name": "aw8622_haptic.ko",
+      "sha256": "5bf729d5f62346befdb267626e17650894ffdfad9e179ce23ee84b6ab60ddd26",
+      "strong_imports": 57,
+      "checked_crcs": 58
+    },
+    {
+      "name": "cannon_apusys_mdw.ko",
+      "sha256": "dd2549fa54cce2ffbe894ca9a0d9576629de4fcd2a2323a50591ef827abe6f88",
+      "strong_imports": 288,
+      "checked_crcs": 289
+    },
+    {
+      "name": "mt6853-cpufreq-port.ko",
+      "sha256": "126bfd104b94dd8f7bf2e4ba7c110c7c0156b827e4c4ed8bb126f1f7b7c678ed",
+      "strong_imports": 11,
+      "checked_crcs": 12
+    }
+  ],
+  "unchanged_dtbo": "9e6c89478db0d56abdea67aaa34f00113b3a5818cdec8341b6e7aeb6dfac855f"
+}

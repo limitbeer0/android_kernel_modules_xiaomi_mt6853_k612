@@ -392,8 +392,8 @@ int milkways3_init(void)
 	milkways3_flash_mode = -1;
 	milkways3_charge_mode = 0;
 	milkways3_charge_enable = 0;
-  	if (ret < 0)
-  		pr_info("Failed to init.\n");
+	if (ret < 0)
+		pr_info("Failed to init.\n");
 
 	return ret;
 }
@@ -760,9 +760,9 @@ static int milkways3_i2c_probe(struct i2c_client *client)
 	INIT_WORK(&milkways3_work_ch2, milkways3_work_disable_ch2);
 
 	/* init timer */
-	hrtimer_init(&milkways3_timer_ch1, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_setup(&milkways3_timer_ch1, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	milkways3_timer_ch1.function = milkways3_timer_func_ch1;
-	hrtimer_init(&milkways3_timer_ch2, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_setup(&milkways3_timer_ch2, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	milkways3_timer_ch2.function = milkways3_timer_func_ch2;
 	milkways3_timeout_ms[MilkWayS3_CHANNEL_CH1] = 100;
 	milkways3_timeout_ms[MilkWayS3_CHANNEL_CH2] = 100;

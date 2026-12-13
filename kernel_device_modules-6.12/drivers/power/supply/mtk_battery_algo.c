@@ -1,3 +1,4 @@
+#include <linux/of.h>
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Copyright (c) 2019 MediaTek Inc.
@@ -1202,6 +1203,22 @@ void fgr_dod_init(struct mtk_battery *gm)
 	algo->rtc_ui_soc = UNIT_TRANS_100 * con0_uisoc;
 	init_swocv = gauge_get_int_property(gm, GAUGE_PROP_PTIM_BATTERY_VOLTAGE)
 		* 10;
+
+	/* PTIM may not have a conversion yet during early GKI module probe.
+	 * Zero is an invalid voltage, not an empty cell. Use the live ADC
+	 * sample in that case; retain the existing curve and SOC calculation.
+	 */
+	if (of_machine_is_compatible("xiaomi,cannon") && init_swocv <= 0) {
+		int vbat_mv = 0;
+		int ret = gauge_get_property_control(gm,
+			GAUGE_PROP_BATTERY_VOLTAGE, &vbat_mv, 0);
+
+		if (!ret && vbat_mv > 0) {
+			init_swocv = vbat_mv * 10;
+			bm_err(gm, "Cannon: unavailable PTIM, live ADC OCV=%d\n",
+			       init_swocv);
+		}
+	}
 
 	if (algo->rtc_ui_soc == 0 || con0_soc == 0) {
 		algo->rtc_ui_soc = OCV_to_SOC_c(gm, init_swocv);

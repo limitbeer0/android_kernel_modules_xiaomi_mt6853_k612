@@ -1000,7 +1000,7 @@ int himax_ts_register_interrupt(void)
 	if (!ts->use_irq) {
 		ts->himax_wq = create_singlethread_workqueue("himax_touch");
 		INIT_WORK(&ts->work, himax_ts_work_func);
-		hrtimer_init(&ts->timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+		hrtimer_setup(&ts->timer, NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 		ts->timer.function = himax_ts_timer_func;
 		hrtimer_start(&ts->timer, ktime_set(1, 0), HRTIMER_MODE_REL);
 		I("%s: polling mode enabled\n", __func__);
@@ -1376,6 +1376,6 @@ module_init(himax_common_init);
 late_initcall(himax_common_init);
 #endif
 module_exit(himax_common_exit);
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 MODULE_DESCRIPTION("Himax_common driver");
 MODULE_LICENSE("GPL");

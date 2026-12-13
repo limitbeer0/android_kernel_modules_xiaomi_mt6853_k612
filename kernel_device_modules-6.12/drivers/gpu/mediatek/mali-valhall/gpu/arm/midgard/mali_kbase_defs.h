@@ -1251,6 +1251,8 @@ struct kbase_device {
 		u64 flags;
 	} dummy_job_wa;
 	bool dummy_job_wa_loaded;
+	/* Boot-ramdisk firmware retained for the deferred first open. */
+	const struct firmware *dummy_job_wa_firmware;
 
 #ifdef CONFIG_MALI_ARBITER_SUPPORT
 		struct kbase_arbiter_device arb;

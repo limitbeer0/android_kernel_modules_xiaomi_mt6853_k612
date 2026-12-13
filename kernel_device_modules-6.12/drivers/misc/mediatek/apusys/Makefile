@@ -1,3 +1,5 @@
+# Match the parent vendor build when compiling this module separately.
+LINUXINCLUDE := -I$(DEVICE_MODULES_PATH)/include -I$(DEVICE_MODULES_PATH)/include/uapi $(LINUXINCLUDE)
 #
 # Copyright (C) 2019 MediaTek Inc.
 #
