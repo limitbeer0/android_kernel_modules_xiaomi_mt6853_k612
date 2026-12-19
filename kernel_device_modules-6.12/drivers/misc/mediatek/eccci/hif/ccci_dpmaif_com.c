@@ -2936,7 +2936,9 @@ static int dpmaif_stop(unsigned char hif_id)
 
 static void dpmaif_total_spd_cb(u64 total_ul_speed, u64 total_dl_speed)
 {
+#ifndef CANNON_ECCCI_KBUILD
 	static unsigned int tput_700_cnt;
+#endif
 
 	if (g_dpmaif_ctrl->capability & MODEM_CAP_LIM_UDP_GRO)
 		ccmni_set_cur_speed(total_dl_speed);
@@ -3045,6 +3047,7 @@ static void dpmaif_total_spd_cb(u64 total_ul_speed, u64 total_dl_speed)
 	if (g_plat_inf != 6993)
 		return;
 
+#ifndef CANNON_ECCCI_KBUILD
 	if (total_dl_speed >= 700000000LL) {
 		if (tput_700_cnt != SLBC_DCC_DISABLE_FLAG) {
 			tput_700_cnt++;
@@ -3061,6 +3064,7 @@ static void dpmaif_total_spd_cb(u64 total_ul_speed, u64 total_dl_speed)
 		}
 		tput_700_cnt = 0;
 	}
+#endif
 
 }
 
@@ -3499,6 +3503,11 @@ DPMAIF_INIT_FAIL:
 static int dpmaif_probe(struct platform_device *pdev)
 {
 	unsigned long long time_total = sched_clock();
+
+	if (of_machine_is_compatible("xiaomi,cannon") &&
+	    !of_property_read_bool(pdev->dev.of_node, "xiaomi,cannon-ack-modem"))
+		return dev_err_probe(&pdev->dev, -ENODEV,
+				     "Cannon ACK DPMAIF DT configuration is missing\n");
 
 	if (of_property_read_u32(pdev->dev.of_node,
 			"mediatek,dpmaif-ver", &g_dpmf_ver)) {

@@ -121,7 +121,7 @@ int fsm_sys_init(void)
 		return ret;
 	}
 #ifdef MTK_TC10_FEATURE_MD_EE_INFO
-#if IS_ENABLED(CONFIG_MTK_AEE_IPANIC)
+#if IS_ENABLED(CONFIG_MTK_AEE_IPANIC) && !defined(CANNON_ECCCI_KBUILD)
 	ret = mrdump_mini_add_extra_file((unsigned long)mdee_collect.mdee_info,
 			0, AED_STR_LEN, "MD_EE_INFO");
 	if (ret)

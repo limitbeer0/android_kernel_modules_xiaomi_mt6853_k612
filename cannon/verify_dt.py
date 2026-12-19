@@ -16,6 +16,7 @@ def main():
     p.add_argument("dtb", type=Path)
     p.add_argument("stock_dtbo", type=Path)
     p.add_argument("--index", type=int, default=0)
+    p.add_argument("--ack", action="store_true", help="Check Android ACK loader bootargs")
     args = p.parse_args()
     data = args.stock_dtbo.read_bytes()
     magic, total, header, size, count, offset, _, _ = struct.unpack_from(">8I", data)
@@ -320,7 +321,20 @@ def main():
                for prop in ("min-volt", "max-volt")):
             raise SystemExit("Vibrator voltage differs from the verified 2.8 V setting")
         bootargs = get(merged, "s", "/chosen", "bootargs").split()
-        for argument in ("cannon.block_fs_tools=1", "cannon.fscrypt_legacy_v1=1", "ramoops.mem_address=0x4d010000", "ramoops.mem_size=0xe0000",
+        required = ("cannon.block_fs_tools=1", "cannon.fscrypt_legacy_v1=1")
+        if args.ack:
+            original = get(args.dtb, "s", "/chosen", "bootargs").split()
+            if original != bootargs:
+                raise SystemExit("ACK bootargs changed during overlay")
+            if any(arg.startswith(("cannon.", "mtk_wdt.cannon_", "rdinit=", "init="))
+                   for arg in bootargs):
+                raise SystemExit("Legacy loader argument in ACK bootargs")
+            # The earlier test211 DTB predates the 6.18 log buffer option.
+            import hashlib
+            is_test211 = hashlib.sha256(args.dtb.read_bytes()).hexdigest() == (
+                "ac436f5513a9b6557e951ee2d466e83e3210d3c657b6f8275b27589af38d3a57")
+            required = () if is_test211 else ("log_buf_len=4M",)
+        for argument in required + ("ramoops.mem_address=0x4d010000", "ramoops.mem_size=0xe0000",
                          "ramoops.console_size=0x40000", "ramoops.pmsg_size=0x10000",
                          "ramoops.record_size=0x1000", "ramoops.ftrace_size=0x1000"):
             if argument not in bootargs:

@@ -254,27 +254,27 @@ static spinlock_t g_bbs_lock;
 
 static int mtk_btif_probe(struct platform_device *pdev)
 {
-/*Chaozhong: ToDo: to be implement*/
-/*register IRQ for BTIF and Tx Rx DMA and disable them by default*/
-	BTIF_INFO_FUNC("DO BTIF PROBE\n");
-	platform_set_drvdata(pdev, &g_btif[0]);
-	g_btif[0].private_data = (struct device *)&pdev->dev;
-
 #if !defined(CONFIG_MTK_CLKMGR)
-	hal_btif_clk_get_and_prepare(pdev);
+	int ret;
+
+	ret = hal_btif_clk_get_and_prepare(pdev);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "failed to prepare BTIF clocks\n");
 #endif
-
+	platform_set_drvdata(pdev, &g_btif[0]);
+	g_btif[0].private_data = &pdev->dev;
 	btif_probed = 1;
-
 	return 0;
 }
 
 static void mtk_btif_remove(struct platform_device *pdev)
 {
-/*Chaozhong: ToDo: to be implement*/
-	BTIF_INFO_FUNC("DO BTIF REMOVE\n");
+	btif_probed = 0;
 	platform_set_drvdata(pdev, NULL);
 	g_btif[0].private_data = NULL;
+#if !defined(CONFIG_MTK_CLKMGR)
+	hal_btif_clk_unprepare();
+#endif
 }
 
 int _btif_suspend(struct _mtk_btif_ *p_btif)
@@ -3312,9 +3312,12 @@ static int BTIF_init(void)
 		BTIF_ERR_FUNC("BTIF pdriver_create_file failed, ret(%d)\n",
 				i_ret);
 
-	/* we keep waiting because KE happens if probe function is not called. */
-	while (btif_probed == 0)
-		msleep(500);
+	/* Do not hold the module loader while a provider is unavailable. */
+	if (!btif_probed) {
+		driver_remove_file(&mtk_btif_dev_drv.driver, &driver_attr_flag);
+		platform_driver_unregister(&mtk_btif_dev_drv);
+		return -ENODEV;
+	}
 
 	spin_lock_init(&g_bbs_lock);
 /*SW init*/
@@ -3542,10 +3545,6 @@ static void BTIF_exit(void)
 
 		mutex_destroy(&g_btif[index].ops_mtx);
 	}
-
-#if !defined(CONFIG_MTK_CLKMGR)
-		hal_btif_clk_unprepare();
-#endif
 
 	driver_remove_file(&mtk_btif_dev_drv.driver, &driver_attr_flag);
 	platform_driver_unregister(&mtk_btif_dev_drv);

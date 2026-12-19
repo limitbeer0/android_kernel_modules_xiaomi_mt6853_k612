@@ -8,6 +8,7 @@
  */
 #include <linux/list.h>
 #include <linux/device.h>
+#include <linux/dma-mapping.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/err.h>
@@ -3181,7 +3182,6 @@ static inline void md_cd_queue_struct_init(struct md_cd_queue *queue,
 #endif
 }
 
-#define DMA_BIT_MASK(n) (((n) == 64) ? ~0ULL : ((1ULL<<(n))-1))
 static u64 s_cldma_dmamask = DMA_BIT_MASK(36);
 
 static int ccci_cldma_hif_init(struct platform_device *pdev,

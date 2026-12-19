@@ -2623,11 +2623,17 @@ static int md_cd_get_modem_hw_info(struct platform_device *dev_ptr,
 		else
 			hw_info->md_l2sram_size = retval;
 	}
-	hw_info->sequencer_base = of_iomap(dev_ptr->dev.of_node, 1);
-	if (hw_info->sequencer_base == NULL) {
-		hw_info->sequencer_base = ioremap_wc(0x1C803000, 0x1000);
-		CCCI_ERROR_LOG(0, TAG, "%s:get DTS:sequencer_base fail\n",
-			__func__);
+	/* Cannon keeps the old CCIF ranges in mddriver for the 4.14 binding.
+	 * The sequencer path is only used by the 6298 modem.
+	 */
+	if (!of_machine_is_compatible("xiaomi,cannon") ||
+	    !of_property_read_bool(dev_ptr->dev.of_node, "xiaomi,cannon-ack-modem")) {
+		hw_info->sequencer_base = of_iomap(dev_ptr->dev.of_node, 1);
+		if (hw_info->sequencer_base == NULL) {
+			hw_info->sequencer_base = ioremap_wc(0x1C803000, 0x1000);
+			CCCI_ERROR_LOG(0, TAG, "%s:get DTS:sequencer_base fail\n",
+				__func__);
+		}
 	}
 
 	CCCI_NORMAL_LOG(0, TAG, "%s, val: %s, 0x%x, l2sram_size: %d\n",
@@ -2890,6 +2896,11 @@ static int ccci_modem_probe(struct platform_device *plat_dev)
 	int ret;
 	struct md_hw_info *md_hw;
 	unsigned long long time_total = sched_clock();
+
+	if (of_machine_is_compatible("xiaomi,cannon") &&
+	    !of_property_read_bool(plat_dev->dev.of_node, "xiaomi,cannon-ack-modem"))
+		return dev_err_probe(&plat_dev->dev, -ENODEV,
+				     "Cannon ACK modem DT configuration is missing\n");
 
 	/* Allocate modem hardware info structure memory */
 	md_hw = kzalloc(sizeof(struct md_hw_info), GFP_KERNEL);

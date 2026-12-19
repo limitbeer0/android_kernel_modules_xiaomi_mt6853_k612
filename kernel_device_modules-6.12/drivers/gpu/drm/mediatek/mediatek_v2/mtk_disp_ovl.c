@@ -55,21 +55,20 @@
 extern int mtk_drm_esd_recover(struct drm_crtc *crtc);
 
 #define XAGA_SMI_HANG_THRESHOLD	1024
-static struct work_struct xaga_smi_recovery_work;
 static struct drm_crtc *xaga_smi_recovery_crtc;
-static bool xaga_smi_recovery_pending;
-static bool xaga_smi_recovery_inited;
+static atomic_t xaga_smi_recovery_pending = ATOMIC_INIT(0);
 
 static void xaga_smi_recovery_work_fn(struct work_struct *work)
 {
 	struct drm_crtc *crtc = xaga_smi_recovery_crtc;
 
-	xaga_smi_recovery_pending = false;
-	if (!crtc || !crtc->dev)
-		return;
-	pr_err("xaga: SMI hang detected, triggering display recovery\n");
-	mtk_drm_esd_recover(crtc);
+	if (crtc && crtc->dev) {
+		pr_err("xaga: SMI hang detected, triggering display recovery\n");
+		mtk_drm_esd_recover(crtc);
+	}
+	atomic_set_release(&xaga_smi_recovery_pending, 0);
 }
+static DECLARE_WORK(xaga_smi_recovery_work, xaga_smi_recovery_work_fn);
 
 int mtk_dprec_mmp_dump_ovl_layer(struct mtk_plane_state *plane_state);
 
@@ -1155,20 +1154,16 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 				smi_cnt = readl(ovl->regs + DISP_REG_OVL_GREQ_LAYER_CNT);
 			DDPPR_ERR("[IRQ] %s: frame underflow! %u reqs are smi hang, cnt=%d\n",
 				  mtk_dump_comp_str(ovl), smi_cnt, priv->underflow_cnt);
-			/* xaga: display data path starving (underflow). Two flavours seen
-			 * on device: SMI requests hung (smi_cnt > 0, GREQ_LAYER_CNT) and
-			 * plain no-data underflow (smi_cnt == 0 but underflow_cnt climbing
-			 * fast, e.g. OVL/RDMA without frames). Either way the screen is
-			 * stuck grey until the crtc is re-armed, so schedule the ESD-style
-			 * recovery. One-shot per pend; never run in IRQ context. */
-			if ((smi_cnt > 0 || priv->underflow_cnt > 16) &&
-			    mtk_crtc && !xaga_smi_recovery_pending) {
+			/*
+			 * Cannon sees transient FIFO underruns on camera mode
+			 * changes. The lifetime count cannot indicate a stall.
+			 * Keep recovery for the hardware SMI hang indication.
+			 */
+			if (mtk_crtc &&
+			    (smi_cnt || (!IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
+					 priv->underflow_cnt > 16)) &&
+			    atomic_cmpxchg(&xaga_smi_recovery_pending, 0, 1) == 0) {
 				xaga_smi_recovery_crtc = &mtk_crtc->base;
-				if (!xaga_smi_recovery_inited) {
-					INIT_WORK(&xaga_smi_recovery_work, xaga_smi_recovery_work_fn);
-					xaga_smi_recovery_inited = true;
-				}
-				xaga_smi_recovery_pending = true;
 				schedule_work(&xaga_smi_recovery_work);
 			}
 		}

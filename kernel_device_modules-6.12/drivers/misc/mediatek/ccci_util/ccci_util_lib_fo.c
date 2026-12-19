@@ -507,6 +507,51 @@ static void share_memory_info_parsing(void)
 }
 }
 
+/* The Cannon LK writes the legacy 24-byte modem info entries. */
+struct cannon_lk_modem_info {
+	u64 base_addr;
+	u32 size;
+	u8 md_id;
+	u8 error;
+	u8 md_type;
+	u8 version;
+	u32 reserved[2];
+};
+
+static int cannon_read_lk_modem_info(struct _modem_info *info, int count)
+{
+	struct cannon_lk_modem_info entries[4];
+	const struct cannon_lk_modem_info *md1 = NULL;
+	int i, size;
+
+	if (count <= 0 || count > ARRAY_SIZE(entries))
+		return -EINVAL;
+	size = mtk_ccci_find_args_val("hdr_tbl_inf", (unsigned char *)entries,
+				    sizeof(entries));
+	if (size != count * sizeof(entries[0]))
+		return -EINVAL;
+
+	for (i = 0; i < count; i++) {
+		if (entries[i].md_id != 0)
+			continue;
+		if (md1)
+			return -EINVAL;
+		md1 = &entries[i];
+	}
+	if (!md1 || !md1->base_addr || !md1->size || !md1->md_type)
+		return -EINVAL;
+
+	info->base_addr = md1->base_addr;
+	info->size = md1->size;
+	info->md_id = md1->md_id;
+	info->errno = md1->error;
+	info->md_type = md1->md_type;
+	info->ver = md1->version;
+
+	CCCI_UTIL_INF_MSG("Cannon legacy LK modem image type=%u\n", info->md_type);
+	return 0;
+}
+
 static void md_mem_info_parsing(void)
 {
 	struct _modem_info md_inf;
@@ -519,9 +564,18 @@ static void md_mem_info_parsing(void)
 		s_g_lk_load_img_status |= LK_LOAD_MD_ERR_NO_MD_LOAD;
 		return;
 	}
-	if (mtk_ccci_find_args_val("hdr_tbl_inf", (unsigned char *)&md_inf,
-				sizeof(struct _modem_info)) < 0)
-		CCCI_UTIL_INF_MSG("[hdr_tbl_inf] get fail, will pasing invalid data\n");
+	if (of_machine_is_compatible("xiaomi,cannon")) {
+		if (cannon_read_lk_modem_info(&md_inf, md_num)) {
+			CCCI_UTIL_ERR_MSG("Invalid Cannon LK modem table\n");
+			s_g_lk_load_img_status |= LK_LOAD_MD_ERR_LK_INFO_FAIL;
+			return;
+		}
+	} else if (mtk_ccci_find_args_val("hdr_tbl_inf", (unsigned char *)&md_inf,
+					sizeof(md_inf)) < 0) {
+		CCCI_UTIL_ERR_MSG("Cannot read LK modem table\n");
+		s_g_lk_load_img_status |= LK_LOAD_MD_ERR_LK_INFO_FAIL;
+		return;
+	}
 
 	/* MD ROM and RW part */
 #ifdef LK_LOAD_MD_INFO_DEBUG_EN

@@ -13,7 +13,7 @@
 
 /*---------------------------------Function----------------------------------*/
 
-struct _mtk_btif_ *btif_exp_srh_id(unsigned long u_id)
+static struct _mtk_btif_ *btif_exp_srh_id(unsigned long u_id)
 {
 	int index = 0;
 	struct _mtk_btif_ *p_btif = NULL;
@@ -518,7 +518,7 @@ EXPORT_SYMBOL(mtk_wcn_btif_parser_wmt_evt);
 
 /**********End of Debug Purpose API declearation**********/
 
-int btif_open_no_id(void)
+static int btif_open_no_id(void)
 {
 	int i_ret = 0;
 	struct _mtk_btif_ *p_btif = &g_btif[0];
@@ -533,7 +533,7 @@ int btif_open_no_id(void)
 	return i_ret;
 }
 
-int btif_close_no_id(void)
+static int btif_close_no_id(void)
 {
 	int i_ret = 0;
 	struct _mtk_btif_ *p_btif = &g_btif[0];
@@ -547,7 +547,7 @@ int btif_close_no_id(void)
 	return i_ret;
 }
 
-int btif_write_no_id(const unsigned char *p_buf, unsigned int len)
+static int btif_write_no_id(const unsigned char *p_buf, unsigned int len)
 {
 	int i_ret = -1;
 	struct _mtk_btif_ *p_btif = &g_btif[0];
@@ -568,7 +568,7 @@ int btif_write_no_id(const unsigned char *p_buf, unsigned int len)
 	return i_ret;
 }
 
-int btif_dpidle_ctrl_no_id(enum _ENUM_BTIF_DPIDLE_ en_flag)
+static int btif_dpidle_ctrl_no_id(enum _ENUM_BTIF_DPIDLE_ en_flag)
 {
 	int i_ret = -1;
 	struct _mtk_btif_ *p_btif = &g_btif[0];
@@ -592,7 +592,7 @@ int btif_wakeup_consys_no_id(void)
 	return i_ret;
 }
 
-int btif_loopback_ctrl_no_id(enum _ENUM_BTIF_LPBK_MODE_ enable)
+static int btif_loopback_ctrl_no_id(enum _ENUM_BTIF_LPBK_MODE_ enable)
 {
 	int i_ret = -1;
 	struct _mtk_btif_ *p_btif = &g_btif[0];
@@ -603,7 +603,7 @@ int btif_loopback_ctrl_no_id(enum _ENUM_BTIF_LPBK_MODE_ enable)
 	return i_ret;
 }
 
-int btif_dbg_ctrl_no_id(enum _ENUM_BTIF_DBG_ID_ flag)
+static int btif_dbg_ctrl_no_id(enum _ENUM_BTIF_DBG_ID_ flag)
 {
 	int i_ret = -1;
 	struct _mtk_btif_ *p_btif = &g_btif[0];

@@ -11,6 +11,10 @@
 # See http://www.gnu.org/licenses/gpl-2.0.html for more details.
 #
 
+ifeq ($(CANNON_ECCCI_KBUILD),1)
+include $(src)/cannon-kbuild.mk
+else
+
 ifeq ($(CONFIG_MTK_ECCCI_DRIVER), y)
 CCCI_OBJ=y
 else ifeq ($(CONFIG_MTK_ECCCI_DRIVER), m)
@@ -92,3 +96,5 @@ obj-$(CCCI_OBJ) += udc/
 endif
 
 endif
+
+endif # CANNON_ECCCI_KBUILD
