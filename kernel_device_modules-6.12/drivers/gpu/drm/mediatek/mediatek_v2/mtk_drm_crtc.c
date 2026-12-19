@@ -453,6 +453,16 @@ unsigned int mtk_drm_crtc_check_ovl_status(struct drm_crtc *crtc, struct mtk_cmd
 				DISP_SLOT_OVL_STATUS(id));
 		if (ovl_status & 1) {
 			CRTC_MMP_MARK(id, ovl_status_err, ovl_status, 0);
+			/*
+			 * The completion callback holds the CRTC mutex. Streaming
+			 * every packet here delays fence signalling during a burst.
+			 * Keep the independent CMDQ timeout dump for stalled jobs.
+			 */
+			if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
+				pr_err_ratelimited("[DISP] CRTC%d ovl status error:%#x\n",
+						   id, ovl_status);
+				return ovl_status;
+			}
 			DDPPR_ERR("%s CRTC%d ovl status error:0x%x\n", __func__, id, ovl_status);
 			mtk_dprec_snapshot();
 			if (priv->data->mmsys_id == MMSYS_MT6985 ||
