@@ -1,0 +1,6 @@
+format=mtk-dtbo-meta-v1
+page_size=2048
+header_size=32
+entry_size=32
+version=0
+entry=0 file=00_entry.dtsi raw=000133c200000040000000000000000000000000000000000000000000000000

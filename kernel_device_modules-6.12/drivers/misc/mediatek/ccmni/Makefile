@@ -35,3 +35,7 @@ ccflags-y += -DMET_USER_EVENT_SUPPORT
 else
 obj-  := dummy.o # avoid build error
 endif
+
+ifeq ($(CANNON_CCMNI_GKI),1)
+ccflags-y += -DCANNON_CCMNI_GKI
+endif

@@ -22,6 +22,7 @@
  *   Anny.Hu(mtk80401)
  *
  ****************************************************************************/
+#include <net/gro.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/ip.h>
@@ -145,6 +146,10 @@ EXPORT_SYMBOL(ccmni_set_init_rps);
 
 void set_ccmni_rps(unsigned long value)
 {
+#ifdef CANNON_CCMNI_GKI
+	/* ACK leaves receive CPU steering to the standard rps_cpus control. */
+	pr_debug_once("CCMNI: built-in RPS tuning unavailable on ACK\n");
+#else
 	int i = 0;
 
 	if (ccmni_ctl_blk == NULL) {
@@ -156,6 +161,7 @@ void set_ccmni_rps(unsigned long value)
 		if (ccmni_ctl_blk->ccmni_inst[i])
 			set_rps_map(ccmni_ctl_blk->ccmni_inst[i]->dev->_rx, value);
 	}
+#endif
 }
 EXPORT_SYMBOL(set_ccmni_rps);
 
@@ -260,13 +266,13 @@ static inline unsigned int napi_gro_list_flush(struct ccmni_instance *ccmni)
 	unsigned int rx_count;
 
 	napi = ccmni->napi;
-	rx_count = napi->rx_count;
+	rx_count = napi->gro.rx_count;
 
 	napi_gro_flush(napi, false);
-	if (napi->rx_count) {
-		netif_receive_skb_list(&napi->rx_list);
-		INIT_LIST_HEAD(&napi->rx_list);
-		napi->rx_count = 0;
+	if (napi->gro.rx_count) {
+		netif_receive_skb_list(&napi->gro.rx_list);
+		INIT_LIST_HEAD(&napi->gro.rx_list);
+		napi->gro.rx_count = 0;
 	}
 
 	return rx_count;
@@ -522,10 +528,12 @@ static int ccmni_open(struct net_device *dev)
 		usage_cnt = atomic_read(&ccmni->usage);
 		atomic_set(&ccmni_tmp->usage, usage_cnt);
 	}
+#ifndef CANNON_CCMNI_GKI
 	if (g_init_rps_value)
 		set_rps_map(dev->_rx, g_init_rps_value);
 	else
 		set_rps_map(dev->_rx, 0x0F);
+#endif
 	queue_delayed_work(ccmni->worker,
 				&ccmni->pkt_queue_work,
 				msecs_to_jiffies(500));
@@ -1225,6 +1233,9 @@ static int ccmni_get_capability_from_dts_node(unsigned int hw_type)
 		node = of_find_compatible_node(NULL, NULL, "mediatek,dpmaif");
 		if (node) {
 			ret = of_property_read_u32(node, "mediatek,dpmaif-cap", &capability);
+			if (ret == -EINVAL && of_machine_is_compatible("xiaomi,cannon"))
+				ret = of_property_read_u32(node, "mediatek,dpmaif_capability", &capability);
+			of_node_put(node);
 			if (ret < 0) {
 				pr_info("cannot find dpmaif-cap in dts node\n");
 				return -1;
@@ -1236,6 +1247,7 @@ static int ccmni_get_capability_from_dts_node(unsigned int hw_type)
 		node = of_find_compatible_node(NULL, NULL, "mediatek,ccci_cldma");
 		if (node) {
 			ret = of_property_read_u32(node, "mediatek,cldma-capability", &capability);
+			of_node_put(node);
 			if (ret < 0) {
 				pr_info("cannot find cldma-cap in dts node\n");
 				return -1;
@@ -1255,6 +1267,9 @@ static int ccmni_get_capability_from_dts(void)
 	node = of_find_compatible_node(NULL, NULL, "mediatek,mddriver");
 	if (node) {
 		ret = of_property_read_u32(node, "mediatek,mdhif-type", &hw_type);
+		if (ret == -EINVAL && of_machine_is_compatible("xiaomi,cannon"))
+			ret = of_property_read_u32(node, "mediatek,mdhif_type", &hw_type);
+		of_node_put(node);
 		if (ret < 0) {
 			pr_info("cannot find mdhif-type in dts file\n");
 			return -1;
@@ -1279,7 +1294,7 @@ static int ccmni_init(void)
 	if (capability == -1)
 		return -1;
 	if (unlikely(capability & MODEM_CAP_CCMNI_DISABLE)) {
-		netdev_info(dev, "no need init ccmni: md_ability=0x%x\n",
+		pr_info("no need init ccmni: md_ability=0x%x\n",
 			capability);
 		return 0;
 	}
@@ -1287,7 +1302,7 @@ static int ccmni_init(void)
 	ctlb = kzalloc(sizeof(struct ccmni_ctl_block), GFP_KERNEL);
 
 	if (unlikely(ctlb == NULL)) {
-		netdev_err(dev, "alloc ccmni ctl struct fail\n");
+		pr_err("alloc ccmni ctl struct fail\n");
 		return -ENOMEM;
 	}
 
@@ -1313,7 +1328,7 @@ static int ccmni_init(void)
 			dev =
 			alloc_etherdev(sizeof(struct ccmni_instance));
 		if (unlikely(dev == NULL)) {
-			netdev_dbg(dev, "alloc netdev fail\n");
+			pr_debug("alloc netdev fail\n");
 			ret = -ENOMEM;
 			goto alloc_netdev_fail;
 		}
@@ -1387,6 +1402,7 @@ alloc_netdev_fail:
 	return ret;
 }
 
+#ifndef CANNON_CCMNI_GKI
 static void ccmni_exit(void)
 {
 /* Todo:
@@ -1419,6 +1435,7 @@ static void ccmni_exit(void)
  *	}
  */
 }
+#endif
 
 static int ccmni_rx_callback(unsigned int ccmni_idx, struct sk_buff *skb,
 		void *priv_data)
@@ -1698,7 +1715,10 @@ struct ccmni_dev_ops ccmni_ops = {
 EXPORT_SYMBOL(ccmni_ops);
 
 module_init(ccmni_init);
+/* The legacy exit does not unregister the netdevs. */
+#ifndef CANNON_CCMNI_GKI
 module_exit(ccmni_exit);
+#endif
 MODULE_AUTHOR("MTK CCCI");
 MODULE_DESCRIPTION("CCCI ccmni driver v0.1");
 MODULE_LICENSE("GPL");

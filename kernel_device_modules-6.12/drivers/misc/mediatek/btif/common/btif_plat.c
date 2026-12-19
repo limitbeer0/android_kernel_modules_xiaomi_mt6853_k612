@@ -300,6 +300,7 @@ int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
 		i_ret = clk_prepare(clk_btif_apdma);
 		if (i_ret != 0) {
 			BTIF_ERR_FUNC("clk_prepare failed! ret:%d\n", i_ret);
+			clk_unprepare(clk_btif);
 			return i_ret;
 		}
 		return i_ret;

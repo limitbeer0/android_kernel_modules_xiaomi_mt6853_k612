@@ -1110,6 +1110,7 @@ void ccci_reset_ccif_hw(int ccif_id, void __iomem *baseA,
 	int i;
 	struct ccci_smem_region *region;
 	int reset_bit = -1;
+	u32 reset_mask;
 
 	CCCI_NORMAL_LOG(0, TAG,
 		"%s, ccif_hw_reset_ver = %d, ccif_hw_reset_bit = %d\n",
@@ -1146,12 +1147,13 @@ void ccci_reset_ccif_hw(int ccif_id, void __iomem *baseA,
 		 *this reset bit will clear
 		 *CCIF's busy/wch/irq, but not SRAM
 		 */
-		/*set reset bit*/
-		regmap_write(ccif_ctrl->plat_val.infra_ao_base,
-			0x150, 1 << reset_bit);
-		/*clear reset bit*/
-		regmap_write(ccif_ctrl->plat_val.infra_ao_base,
-			0x154, 1 << reset_bit);
+		reset_mask = BIT(reset_bit);
+		/* MT6853 Cannon's legacy MD sequence resets both CCIF channels. */
+		if (of_machine_is_compatible("xiaomi,cannon"))
+			reset_mask |= BIT(7);
+
+		regmap_write(ccif_ctrl->plat_val.infra_ao_base, 0x150, reset_mask);
+		regmap_write(ccif_ctrl->plat_val.infra_ao_base, 0x154, reset_mask);
 	}
 
 	/* clear SRAM */

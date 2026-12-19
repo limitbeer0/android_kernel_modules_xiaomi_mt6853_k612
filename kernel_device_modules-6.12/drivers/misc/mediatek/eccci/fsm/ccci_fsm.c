@@ -494,7 +494,7 @@ static void fsm_routine_exception(struct ccci_fsm_ctl *ctl,
 		fsm_md_wdt_handler(&ctl->ee_ctl);
 		break;
 	case EXCEPTION_EE:
-#if !IS_ENABLED(CONFIG_MTK_EMI_LEGACY)
+#if !IS_ENABLED(CONFIG_MTK_EMI_LEGACY) && !defined(CANNON_ECCCI_KBUILD)
 		mtk_emiisu_record_off();
 		CCCI_NORMAL_LOG(0, FSM, "Turn off EMIISU\n");
 #endif
