@@ -1152,16 +1152,15 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 
 			if (val & (1 << 13))
 				smi_cnt = readl(ovl->regs + DISP_REG_OVL_GREQ_LAYER_CNT);
-			DDPPR_ERR("[IRQ] %s: frame underflow! %u reqs are smi hang, cnt=%d\n",
-				  mtk_dump_comp_str(ovl), smi_cnt, priv->underflow_cnt);
+			DDPPR_ERR("[IRQ] %s: frame underflow status=%#x greq=%#x cnt=%u\n",
+				  mtk_dump_comp_str(ovl), val, smi_cnt, priv->underflow_cnt);
 			/*
-			 * Cannon sees transient FIFO underruns on camera mode
-			 * changes. The lifetime count cannot indicate a stall.
-			 * Keep recovery for the hardware SMI hang indication.
+			 * On Cannon GREQ can be 1 while frames still complete.
+			 * Leave panel resets to the serialized ESD checker:
+			 * a sampled outstanding request is not a stalled CRTC.
 			 */
-			if (mtk_crtc &&
-			    (smi_cnt || (!IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
-					 priv->underflow_cnt > 16)) &&
+			if (!IS_ENABLED(CONFIG_CANNON_BRINGUP) && mtk_crtc &&
+			    (smi_cnt || priv->underflow_cnt > 16) &&
 			    atomic_cmpxchg(&xaga_smi_recovery_pending, 0, 1) == 0) {
 				xaga_smi_recovery_crtc = &mtk_crtc->base;
 				schedule_work(&xaga_smi_recovery_work);
