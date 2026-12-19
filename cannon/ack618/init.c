@@ -142,8 +142,14 @@ static int valid_module(const char *s, int n)
 	return 1;
 }
 
-static int arm_recovery(void);
-static int recovery_armed;
+/* Wait for UFS enumeration without touching the bootloader message. */
+static int ufs_ready(void)
+{
+    int fd = sys_open("/sys/class/block/sdc2/uevent", O_RDONLY | O_CLOEXEC, 0);
+    if (fd < 0) return fd;
+    sys_close(fd);
+    return 0;
+}
 static char list[LIST_MAX+1]; /* .bss, not carried in the ramdisk payload */
 static int load_modules(int root)
 {
@@ -191,13 +197,12 @@ static int load_modules(int root)
 			if (rc && strcmp(name, "cannon_apusys_mdw.ko")) goto done;
             if (!strcmp(name, "ufs-mt6853.ko")) {
                 for (int retry=0; retry<30; retry++) {
-                    rc=arm_recovery();
+                    rc=ufs_ready();
                     if (!rc) break;
                     msleep(100);
                 }
-                message("RECOVERY barrier_rc=%d",rc); flush_kmsg();
+                message("UFS barrier_rc=%d",rc); flush_kmsg();
                 if (rc) goto done;
-                recovery_armed=1;
             }
             rc=0;
             loaded++;
@@ -329,40 +334,6 @@ summary:
 	return rc;
 }
 
-/* Match the established Cannon Recovery route using only ramdisk syscalls.
- * Preserve the BCB payload and status, changing only its 32-byte command.
- */
-static int arm_recovery(void)
-{
-	char path[] = "/sys/class/block/sdc2/uevent";
-	char fields[ATTR_MAX+1], original[32], command[32] = "boot-recovery", verify[32];
-	int fd = sys_open(path, O_RDONLY | O_CLOEXEC, 0);
-	if (fd < 0) return fd;
-	int n = sys_read(fd, fields, ATTR_MAX);
-	sys_close(fd);
-	if (n <= 0) return n ? n : -EIO;
-	fields[n] = 0;
-	for (int i = 0; i < n; i++) if (fields[i] == '\n') fields[i] = 0;
-	char *label = field(fields, n, "PARTNAME");
-	char *major = field(fields, n, "MAJOR"), *minor = field(fields, n, "MINOR");
-	if (!label || strcmp(label, "misc") || !major || !minor) return -ENODEV;
-	int r = sys_mknod("/dev/cannon-misc", S_IFBLK | 0600, makedev(atoi(major), atoi(minor)));
-	if (r < 0 && r != -EEXIST) return r;
-	fd = sys_open("/dev/cannon-misc", O_RDWR | O_CLOEXEC, 0);
-	if (fd < 0) return fd;
-	r = sys_read(fd, original, sizeof(original));
-	if (r != sizeof(original)) { sys_close(fd); return -EIO; }
-	message("RECOVERY previous_command=%s", original[0] ? "nonempty" : "empty");
-	r = sys_lseek(fd, 0, SEEK_SET);
-	if (!r) r = sys_write(fd, command, sizeof(command));
-	if (r == sizeof(command)) r = sys_fsync(fd); else r = -EIO;
-	if (!r) r = sys_lseek(fd, 0, SEEK_SET);
-	if (!r) r = sys_read(fd, verify, sizeof(verify));
-	sys_close(fd);
-	return r == sizeof(verify) && !memcmp(command, verify, sizeof(verify)) ? 0 : -EIO;
-}
-
-
 int main(int argc, char **argv, char **envp)
 {
     (void)argc;
@@ -377,12 +348,12 @@ int main(int argc, char **argv, char **envp)
     message("MOUNTS proc_rc=%d sysfs_rc=%d",pr,sr); flush_kmsg();
     int root=sys_open("/",DIR_FLAGS,0);
     int mr=load_modules(root);
-    message("LOAD_COMPLETE rc=%d recovery_armed=%d",mr,recovery_armed); flush_kmsg();
+    message("LOAD_COMPLETE rc=%d",mr); flush_kmsg();
     if (root>=0) sys_close(root);
     if (mr) {
-        message("END action=reboot-recovery reason=module-error"); flush_kmsg();
+        message("END action=reboot reason=module-error"); flush_kmsg();
         msleep(3000);
-        sys_reboot(LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART2,"recovery");
+        sys_reboot(LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART,NULL);
         for (;;) sys_poll(NULL,0,-1);
     }
     int sys=sys_open("/sys",DIR_FLAGS,0);
@@ -395,6 +366,6 @@ int main(int argc, char **argv, char **envp)
     argv[0]="/init";
     int rc=sys_execve("/init",argv,envp);
     message("EXEC_FAILED rc=%d",rc);flush_kmsg();
-    sys_reboot(LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART2,"recovery");
+    sys_reboot(LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART,NULL);
     for (;;) sys_poll(NULL,0,-1);
 }
