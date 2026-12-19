@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0
 ifeq ($(CONFIG_CANNON_BRINGUP),y)
+obj-$(CONFIG_CANNON_SPMI) += mt6315-regulator.o
+CFLAGS_mt6315-regulator.o += -I$(DEVICE_MODULES_PATH)/include
 obj-$(CONFIG_DEVICE_MODULES_REGULATOR_MTK_DVFSRC) += mtk-dvfsrc-regulator.o
 obj-$(CONFIG_REGULATOR_MT6359P) += mt6359p-regulator.o
 obj-$(CONFIG_DEVICE_MODULES_REGULATOR_MT6360) += mt6360-regulator.o

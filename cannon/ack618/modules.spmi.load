@@ -1,0 +1,3 @@
+spmi-mtk-pmif.ko
+mtk-spmi-pmic.ko
+mt6315-regulator.ko

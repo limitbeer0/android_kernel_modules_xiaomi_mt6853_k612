@@ -10,7 +10,7 @@
 #include <linux/regmap.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/machine.h>
-#include <linux/regulator/mt6315-regulator.h>
+#include "../../include/linux/regulator/mt6315-regulator.h"
 #include <linux/regulator/of_regulator.h>
 
 #define SET_OFFSET	0x1
@@ -338,6 +338,7 @@ static int mt6315_regulator_probe(struct platform_device *pdev)
 	struct mt6315_chip *chip;
 	struct regulator_config config = {};
 	struct regulator_dev *rdev;
+	struct mt6315_regulator_info *info = mt6315_regulators;
 	struct device_node *node = pdev->dev.of_node;
 	u32 val = 0;
 	int i;
@@ -370,12 +371,27 @@ static int mt6315_regulator_probe(struct platform_device *pdev)
 	if (dev->fwnode && !dev->fwnode->dev)
 		dev->fwnode->dev = dev;
 
+	if (pdata->size > ARRAY_SIZE(mt6315_regulators))
+		return -EINVAL;
+
+	/* Cannon keeps the slave ID prefix used by the MT6853 board DT. */
+	if (of_machine_is_compatible("xiaomi,cannon") &&
+	    chip->slave_id == MT6315_SLAVE_ID_3) {
+		info = devm_kmemdup(dev, mt6315_regulators,
+				    sizeof(mt6315_regulators), GFP_KERNEL);
+		if (!info)
+			return -ENOMEM;
+		info[MT6315_ID_VBUCK1].desc.of_match = "3_vbuck1";
+		info[MT6315_ID_VBUCK3].desc.of_match = "3_vbuck3";
+		info[MT6315_ID_VBUCK4].desc.of_match = "3_vbuck4";
+	}
+
 	config.dev = dev;
 	config.driver_data = pdata;
 	config.regmap = regmap;
 	for (i = 0; i < pdata->size; i++) {
 		rdev = devm_regulator_register(dev,
-					       &(mt6315_regulators + i)->desc, &config);
+					       &info[i].desc, &config);
 		if (IS_ERR(rdev)) {
 			dev_err(dev, "failed to register %s, id:%d\n",
 				(mt6315_regulators + i)->desc.name,
