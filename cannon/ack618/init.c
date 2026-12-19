@@ -193,7 +193,11 @@ static int load_modules(int root)
 			int mod = checked_file(dir, name, S_IFREG, 0, 0, NULL);
 			if (mod < 0) { rc=mod; message("MODULE line=%d name=%s open_rc=%d finit_module=not-called", lineno, name, rc); goto done; }
 			rc = insert_module(mod); sys_close(mod);
-			message("MODULE line=%d name=%s finit_module_rc=%d errno=%d", lineno, name, rc, rc < 0 ? -rc : 0);
+			/* Keep successful loads below the kmsg burst limit. */
+			if (rc)
+				message("MODULE line=%d name=%s finit_module_rc=%d errno=%d", lineno, name, rc, -rc);
+			else if (!((loaded + 1) % 32))
+				message("MODULES progress=%d last=%s", loaded + 1, name);
 			if (rc && strcmp(name, "cannon_apusys_mdw.ko")) goto done;
             if (!strcmp(name, "ufs-mt6853.ko")) {
                 for (int retry=0; retry<30; retry++) {
