@@ -366,9 +366,18 @@ void get_dtsi_eint_node(void)
 		}
 		node = of_find_node_by_name(NULL,
 			eint_node_prop.name[i].node_name);
+		/* OF matches case exactly. Cannon uses the legacy lower-case
+		 * node name, while the modem requests the upper-case RPC name.
+		 */
+		if (!node && !i && of_machine_is_compatible("xiaomi,cannon"))
+			node = of_find_node_by_path("/md1_sim1_hot_plug_eint");
 		if (node != NULL) {
 			eint_node_prop.ExistFlag |= (1U << i);
 			get_eint_attr_val(node, i);
+			pr_info("ccci: SIM EINT %pOF src=%d debounce=%d ms\n",
+				node, md_eint_struct[SIM_EINT_SRCPIN].value_sim[i],
+				md_eint_struct[SIM_EINT_DEBOUNCE].value_sim[i]);
+			of_node_put(node);
 		} else {
 			CCCI_INIT_LOG(0, RPC, "%s: node %d no found\n",
 				     eint_node_prop.name[i].node_name, i);
