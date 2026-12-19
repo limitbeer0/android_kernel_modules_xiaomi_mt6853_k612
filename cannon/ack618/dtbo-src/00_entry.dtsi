@@ -2711,8 +2711,8 @@
 			mediatek,boot-status-value = <0x5443000c>;
 			mediatek,power-flow-config = <3>;
 			mediatek,srclken-o1 = <0x200000>;
-			vmodem-supply = <0xdd>;
-			vsram-supply = <0x7f>;
+			vmodem-supply = <0x11f>;
+			vsram-supply = <0x120>;
 			power-domains = <0x49 0>;
 			ccci-infracfg = <0x2b>;
 			ccci-topckgen = <0x3e>;
