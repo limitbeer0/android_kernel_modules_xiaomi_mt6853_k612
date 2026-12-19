@@ -227,6 +227,8 @@ struct nc_smem_update_node {
 	unsigned int id;
 };
 
+static u32 cannon_security_offset;
+
 void nc_smem_info_parsing_for_lk(void)
 {
 	unsigned int size, num = 0, i, j;
@@ -256,6 +258,12 @@ void nc_smem_info_parsing_for_lk(void)
 		CCCI_UTIL_INF_MSG("nc_smem<%d>: ap:0x%08x md:0x%08x[0x%08x]\n",
 			s_nc_update_layout[i].id, s_nc_update_layout[i].ap_offset,
 			s_nc_update_layout[i].md_offset, s_nc_update_layout[i].size);
+		if (of_machine_is_compatible("xiaomi,cannon") &&
+		    s_nc_update_layout[i].id == SMEM_USER_SECURITY_SMEM &&
+		    s_nc_update_layout[i].ap_offset == s_nc_update_layout[i].md_offset &&
+		    s_nc_update_layout[i].ap_offset == SZ_1M &&
+		    s_nc_update_layout[i].size == SZ_1M)
+			cannon_security_offset = s_nc_update_layout[i].ap_offset;
 		for(j = 0; j < ARRAY_SIZE(gen6297_noncacheable_tbl); j++) {
 			if(gen6297_noncacheable_tbl[j].inf.id == s_nc_update_layout[i].id) {
 				gen6297_noncacheable_tbl[j].inf.size = s_nc_update_layout[i].size;
@@ -295,6 +303,19 @@ static int cmpt_nc_smem_layout_init(struct rt_smem_region_lk_fmt tbl[], unsigned
 			tbl[i].ap_phy = tbl[i - 1].ap_phy + tbl[i - 1].inf.size;
 			tbl[i].inf.ap_offset = tbl[i - 1].inf.ap_offset + tbl[i - 1].inf.size;
 			tbl[i].inf.md_offset = tbl[i - 1].inf.md_offset + tbl[i - 1].inf.size;
+		}
+
+		/* LK leaves a gap after the Wi-Fi proxy. Preserve the explicit
+		 * start so the following debug and runtime buffers stay outside
+		 * the modem security region.
+		 */
+		if (cannon_security_offset && tbl[i].inf.id == SMEM_USER_SECURITY_SMEM) {
+			if (tbl[i].inf.ap_offset > cannon_security_offset ||
+			    nc_layout.total_smem_size < 3 * SZ_1M)
+				return -EINVAL;
+			tbl[i].inf.ap_offset = cannon_security_offset;
+			tbl[i].inf.md_offset = cannon_security_offset;
+			tbl[i].ap_phy = ap_phy_base + cannon_security_offset;
 		}
 
 		switch (tbl[i].inf.id) {
@@ -533,6 +554,8 @@ static void md_nc_smem_size_cal(struct rt_smem_region_lk_fmt tbl[], unsigned int
 	for (i = 0; i < num; i++)
 		s_md_nc_smem_size += tbl[i].inf.size;
 
+	if (cannon_security_offset && num)
+		s_md_nc_smem_size = tbl[num - 1].inf.ap_offset + tbl[num - 1].inf.size;
 	s_md_nc_smem_mpu_size = s_md_nc_smem_size;
 }
 
@@ -681,6 +704,9 @@ static int map_phy_to_kernel(struct rt_smem_region_lk_fmt *tbl, u32 num)
 				ret = map_and_update_tbl(tbl, start_idx, i - 1, start_addr, size);
 				if (ret < 0)
 					return -1;
+			} else if (cannon_security_offset && tbl == s_md_nc_smem_tbl) {
+				size = tbl[i].inf.ap_offset - tbl[start_idx].inf.ap_offset +
+					tbl[i].inf.size;
 			} else
 				size += tbl[i].inf.size;
 		}
