@@ -136,6 +136,7 @@ struct flashlight_cooling_device {
 #endif
 
 /* device operations */
+ssize_t strobe_VDIrq(void);
 struct flashlight_operations {
 	int (*flashlight_open)(void);
 	int (*flashlight_release)(void);
