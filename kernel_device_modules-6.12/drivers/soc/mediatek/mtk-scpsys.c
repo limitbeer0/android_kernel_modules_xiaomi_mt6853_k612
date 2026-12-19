@@ -1967,11 +1967,20 @@ int mtk_register_power_domains(struct platform_device *pdev,
 			 */
 			on = scpd->data->sta_mask && scpsys_sta_is_on(scpd) > 0 &&
 				scpsys_sta_2nd_is_on(scpd) > 0;
-			if (on)
+			/* CCCI must power-cycle the LK modem before releasing reset.
+			 * Only adopt a switchable MD when no unowned clock or
+			 * regulator reference would be dropped on the first off.
+			 */
+			if (on && MTK_SCPD_CAPS(scpd, MTK_SCPD_MD_OPS) &&
+			    !scpd->supply && !scpd->clk[0] && !scpd->subsys_clk[0])
+				/* Unrelated multimedia consumers can defer sync_state forever. */
+				genpd->flags |= GENPD_FLAG_NO_STAY_ON;
+			else if (on)
 				genpd->flags |= GENPD_FLAG_ALWAYS_ON;
 			pm_genpd_init(genpd, NULL, !on);
 			dev_info(&pdev->dev, "cannon: adopted %s boot state %s\n",
-				 genpd->name, on ? "on (held)" : "off");
+				 genpd->name, !on ? "off" :
+				 (genpd->flags & GENPD_FLAG_ALWAYS_ON) ? "on (held)" : "on (managed)");
 			bypass_first_cg_off = false;
 			continue;
 		}

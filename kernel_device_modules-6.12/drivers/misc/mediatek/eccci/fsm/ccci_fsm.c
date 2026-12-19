@@ -1516,6 +1516,8 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 	struct ccci_fsm_event *event = NULL;
 	struct ccci_fsm_event  *next = NULL;
 	unsigned long flags;
+	/* MT6853 ATF predates CCIF_CLK_REQUEST. CCIF uses its local clocks. */
+	bool use_ccif_smc = ccci_get_ap_plat() != 6853;
 	struct arm_smccc_res res;
 
 	/* 1. state sanity check */
@@ -1530,10 +1532,12 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 	ctl->curr_state = CCCI_FSM_STARTING;
 	atomic_set(&md_ee_occurred, 0);
 	__pm_stay_awake(ctl->wakelock);
-	arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_REQUEST,
-		0, 0, 0, 0, 0, 0, &res);
-	CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_REQUEST] res = 0x%lX\n",
-		__func__, res.a0);
+	if (use_ccif_smc) {
+		arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_REQUEST,
+			0, 0, 0, 0, 0, 0, &res);
+		CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_REQUEST] res = 0x%lX\n",
+			__func__, res.a0);
+	}
 
 
 	/* 2. poll for critical users exit */
@@ -1634,10 +1638,12 @@ static void fsm_routine_start(struct ccci_fsm_ctl *ctl,
 	}
 	if (needforcestop) {
 		fsm_finish_command(ctl, cmd, -1);
-		arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
-			0, 0, 0, 0, 0, 0, &res);
-		CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
-			__func__, res.a0);
+		if (use_ccif_smc) {
+			arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
+				0, 0, 0, 0, 0, 0, &res);
+			CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
+				__func__, res.a0);
+		}
 		return;
 	}
 	/* 4. check result, finish command */
@@ -1648,10 +1654,12 @@ fail:
 		fsm_routine_exception(ctl, NULL, EXCEPTION_HS1_TIMEOUT);
 	fsm_finish_command(ctl, cmd, -1);
 	__pm_relax(ctl->wakelock);
-	arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
-		0, 0, 0, 0, 0, 0, &res);
-	CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
-		__func__, res.a0);
+	if (use_ccif_smc) {
+		arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
+			0, 0, 0, 0, 0, 0, &res);
+		CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
+			__func__, res.a0);
+	}
 	return;
 
 fail_ee:
@@ -1660,10 +1668,12 @@ fail_ee:
 	 */
 	fsm_finish_command(ctl, cmd, -1);
 	__pm_relax(ctl->wakelock);
-	arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
-		0, 0, 0, 0, 0, 0, &res);
-	CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
-		__func__, res.a0);
+	if (use_ccif_smc) {
+		arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
+			0, 0, 0, 0, 0, 0, &res);
+		CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
+			__func__, res.a0);
+	}
 	return;
 
 success:
@@ -1672,10 +1682,12 @@ success:
 	ccci_md_post_start();
 	fsm_finish_command(ctl, cmd, 1);
 	__pm_relax(ctl->wakelock);
-	arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
-		0, 0, 0, 0, 0, 0, &res);
-	CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
-		__func__, res.a0);
+	if (use_ccif_smc) {
+		arm_smccc_smc(MTK_SIP_KERNEL_CCCI_CONTROL, CCIF_CLK_RELEASE,
+			0, 0, 0, 0, 0, 0, &res);
+		CCCI_NORMAL_LOG(MD_SYS1, FSM, "%s [CCIF_CLK_RELEASE] res = 0x%lX\n",
+			__func__, res.a0);
+	}
 	__pm_wakeup_event(ctl->wakelock, jiffies_to_msecs(10 * HZ));
 }
 
