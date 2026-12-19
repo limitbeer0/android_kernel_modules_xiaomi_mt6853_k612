@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0
 ifeq ($(CONFIG_CANNON_BRINGUP),y)
+obj-$(CONFIG_CANNON_SPMI) += mtk-spmi-pmic.o
+CFLAGS_mtk-spmi-pmic.o += -I$(DEVICE_MODULES_PATH)/include
 obj-$(CONFIG_DEVICE_MODULES_MFD_MT6360) += mt6360-core.o
 obj-$(CONFIG_DEVICE_MODULES_MFD_MT6397) += mt6397.o
 mt6397-y := mt6397-core.o mt6397-irq.o mt6358-irq.o
