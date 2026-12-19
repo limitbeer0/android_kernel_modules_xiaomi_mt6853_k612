@@ -454,6 +454,31 @@ static void md_cd_dump_debug_register(struct ccci_modem *md, bool isr_skip_dump)
 	atomic_set(&reg_dump_ongoing, 0);
 }
 
+/* Observe LK and post-reset selectors before requesting voltage changes.
+ * The generic md-* table uses fixed targets for newer platforms.
+ */
+static void cannon_report_md_supplies(struct device *dev, const char *stage)
+{
+	static const char * const supplies[] = { "vmodem", "vsram" };
+	struct regulator *reg;
+	unsigned int i;
+
+	if (!of_property_read_bool(dev->of_node, "xiaomi,cannon-ack-modem"))
+		return;
+	for (i = 0; i < ARRAY_SIZE(supplies); i++) {
+		reg = regulator_get_optional(dev, supplies[i]);
+		if (IS_ERR(reg)) {
+			dev_warn(dev, "%s %s unavailable: %ld\n",
+				 stage, supplies[i], PTR_ERR(reg));
+			continue;
+		}
+		dev_info(dev, "cannon-md %s %s=%d uV enabled=%d\n",
+			 stage, supplies[i], regulator_get_voltage(reg),
+			 regulator_is_enabled(reg));
+		regulator_put(reg);
+	}
+}
+
 static void md1_pmic_setting_init(struct platform_device *plat_dev)
 {
 	int idx, ret = 0;
@@ -1314,6 +1339,7 @@ static int md_start_platform(struct ccci_modem *md)
 		return 0;
 	md_cd_io_remap_md_side_register(md);
 	md1_pmic_setting_init(md->plat_dev);
+	cannon_report_md_supplies(&md->plat_dev->dev, "LK");
 
 	if (ap_plat_info == 6989)
 		dpsw_io_remap();
@@ -2506,6 +2532,7 @@ static int md_cd_let_md_go(struct ccci_modem *md)
 
 	if (MD_IN_DEBUG(md))
 		return -1;
+	cannon_report_md_supplies(&md->plat_dev->dev, "power-on");
 	CCCI_BOOTUP_LOG(0, TAG, "[POWER ON]set MD boot slave\n");
 	CCCI_NORMAL_LOG(0, TAG, "[POWER ON]set MD boot slave\n");
 
