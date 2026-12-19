@@ -6,6 +6,9 @@
 	fragment@0 {
 		target = <0xffffffff>;
 		__overlay__ {
+			consys-reserve-memory {
+				phandle = <0x7d>;
+			};
 		};
 	};
 	fragment@1 {
@@ -264,6 +267,16 @@
 	fragment@9 {
 		target = <0xffffffff>;
 		__overlay__ {
+			power-domains = <0x49 0x1>;
+			clocks = <0x2b 0x65>;
+			clock-names = "ccif";
+			memory-region = <0x7d>;
+			pmic = <0xffffffff>;
+			vcn13-supply = <0xffffffff>;
+			vcn18-supply = <0xffffffff>;
+			vcn33_1_bt-supply = <0xffffffff>;
+			vcn33_1_wifi-supply = <0xffffffff>;
+			vcn33_2_wifi-supply = <0xffffffff>;
 			pinctrl-names = "default", "gps_lna_state_init", "gps_lna_state_oh", "gps_lna_state_ol";
 			pinctrl-0 = <0xe>;
 			pinctrl-1 = <0xf>;
@@ -2871,6 +2884,12 @@
 		ts_reset_suspend = "/fragment@59/__overlay__/ts_reset_suspend";
 	};
 	__fixups__ {
+		main_pmic = "/fragment@9/__overlay__:pmic:0";
+		mt_pmic_vcn13_ldo_reg = "/fragment@9/__overlay__:vcn13-supply:0";
+		mt_pmic_vcn18_ldo_reg = "/fragment@9/__overlay__:vcn18-supply:0";
+		mt_pmic_vcn33_1_bt_ldo_reg = "/fragment@9/__overlay__:vcn33_1_bt-supply:0";
+		mt_pmic_vcn33_1_wifi_ldo_reg = "/fragment@9/__overlay__:vcn33_1_wifi-supply:0";
+		mt_pmic_vcn33_2_wifi_ldo_reg = "/fragment@9/__overlay__:vcn33_2_wifi-supply:0";
 		mtu3_0 = "/fragment@65:target:0";
 		reserved_memory = "/fragment@0:target:0";
 		chosen = "/fragment@1:target:0";
@@ -2957,6 +2976,7 @@
 		};
 		fragment@9 {
 			__overlay__ {
+				memory-region = <0x0>;
 				pinctrl-0 = <0x0>;
 				pinctrl-1 = <0x0>;
 				pinctrl-2 = <0x0>;
