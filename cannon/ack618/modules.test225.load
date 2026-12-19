@@ -1,0 +1,10 @@
+spmi-mtk-pmif.ko
+mtk-spmi-pmic.ko
+mt6315-regulator.ko
+cannon_rf_power.ko
+ccci_util_lib.ko
+ccmni.ko
+ccci_auxadc.ko
+ccci_md_all.ko
+ccci_ccif.ko
+ccci_dpmaif.ko
