@@ -584,6 +584,19 @@ static void p2pUninit(IN struct net_device *prDev)
 {
 }				/* end of p2pUninit() */
 
+static int p2p_private_ioctl(struct net_device *dev, struct ifreq *ifr,
+			      void __user *data, int cmd)
+{
+	struct ifreq request = *ifr;
+
+	if (cmd != SIOCDEVPRIVATE + 1)
+		return -EOPNOTSUPP;
+	if (!capable(CAP_NET_ADMIN))
+		return -EPERM;
+	request.ifr_data = data;
+	return p2pDoIOCTL(dev, &request, cmd);
+}
+
 const struct net_device_ops p2p_netdev_ops = {
 	.ndo_open = p2pOpen,
 	.ndo_stop = p2pStop,
@@ -591,6 +604,7 @@ const struct net_device_ops p2p_netdev_ops = {
 	.ndo_set_rx_mode = p2pSetMulticastList,
 	.ndo_get_stats = p2pGetStats,
 	.ndo_do_ioctl = p2pDoIOCTL,
+	.ndo_siocdevprivate = p2p_private_ioctl,
 	.ndo_start_xmit = p2pHardStartXmit,
 	/* .ndo_select_queue       = p2pSelectQueue, */
 	.ndo_select_queue = wlanSelectQueue,

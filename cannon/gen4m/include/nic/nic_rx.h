@@ -886,7 +886,7 @@ struct HW_MAC_MSDU_REPORT {
 
 	/* DW 2 */
 	/* MSDU token array */
-	union HW_MAC_MSDU_TOKEN_T au4MsduToken[0];
+	union HW_MAC_MSDU_TOKEN_T au4MsduToken[];
 };
 
 struct SW_RX_RPT_BLK_RXV {

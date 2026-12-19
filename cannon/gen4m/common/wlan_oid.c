@@ -70,6 +70,7 @@
  ******************************************************************************
  */
 #include "precomp.h"
+#include "cannon_address.h"
 #include "mgmt/rsn.h"
 #include "debug.h"
 #include <linux/kmemleak.h>
@@ -9537,125 +9538,33 @@ wlanoidSetNetworkAddress(IN struct ADAPTER *prAdapter,
 			 IN void *pvSetBuffer, IN uint32_t u4SetBufferLen,
 			 OUT uint32_t *pu4SetInfoLen) {
 	uint32_t rStatus = WLAN_STATUS_SUCCESS;
-	uint32_t i, u4IPv4AddrIdx;
-	struct CMD_SET_NETWORK_ADDRESS_LIST
-		*prCmdNetworkAddressList;
-	struct PARAM_NETWORK_ADDRESS_LIST *prNetworkAddressList =
-		(struct PARAM_NETWORK_ADDRESS_LIST *) pvSetBuffer;
-	struct PARAM_NETWORK_ADDRESS *prNetworkAddress;
-	uint32_t u4IPv4AddrCount, u4CmdSize;
-
-	DEBUGFUNC("wlanoidSetNetworkAddress");
-	DBGLOG(INIT, LOUD, "\n");
-
-	ASSERT(prAdapter);
-	ASSERT(pu4SetInfoLen);
-
-	*pu4SetInfoLen = 4;
-
-	if (u4SetBufferLen < OFFSET_OF(struct
-				       PARAM_NETWORK_ADDRESS_LIST, arAddress))
-		return WLAN_STATUS_INVALID_DATA;
+	struct CMD_SET_NETWORK_ADDRESS_LIST *prCmdNetworkAddressList;
+	const struct PARAM_NETWORK_ADDRESS_LIST *list = pvSetBuffer;
+	const size_t hdr = offsetof(struct CMD_SET_NETWORK_ADDRESS_LIST, arNetAddress);
+	const size_t item = sizeof(struct CMD_IPV4_NETWORK_ADDRESS);
+	uint32_t u4CmdSize;
+	int count;
 
 	*pu4SetInfoLen = 0;
-	u4IPv4AddrCount = 0;
-
-	/* 4 <1.1> Get IPv4 address count */
-	/* We only suppot IPv4 address setting */
-	prNetworkAddress = prNetworkAddressList->arAddress;
-	for (i = 0; i < prNetworkAddressList->u4AddressCount; i++) {
-		if ((prNetworkAddress->u2AddressType ==
-		     PARAM_PROTOCOL_ID_TCP_IP) &&
-		    (prNetworkAddress->u2AddressLength == IPV4_ADDR_LEN)) {
-			u4IPv4AddrCount++;
-		}
-
-		prNetworkAddress = (struct PARAM_NETWORK_ADDRESS *)
-			((unsigned long) prNetworkAddress +
-			(unsigned long) (prNetworkAddress->u2AddressLength*2 +
-			OFFSET_OF(struct PARAM_NETWORK_ADDRESS, aucAddress)));
-	}
-
-	/* 4 <2> Calculate command buffer size */
-	/* construct payload of command packet */
-	if (u4IPv4AddrCount == 0)
-		u4CmdSize = sizeof(struct CMD_SET_NETWORK_ADDRESS_LIST);
-	else
-		u4CmdSize =
-			OFFSET_OF(struct CMD_SET_NETWORK_ADDRESS_LIST,
-				  arNetAddress) +
-			(sizeof(struct CMD_IPV4_NETWORK_ADDRESS) *
-			u4IPv4AddrCount);
-
-	/* 4 <3> Allocate command buffer */
-	prCmdNetworkAddressList = (struct CMD_SET_NETWORK_ADDRESS_LIST *)
-					kalMemAlloc(u4CmdSize, VIR_MEM_TYPE);
-
-	if (prCmdNetworkAddressList == NULL)
+	count = cannon_addr_walk(list, u4SetBufferLen, IPV4_ADDR_LEN, NULL, 0);
+	if (count < 0)
+		return WLAN_STATUS_INVALID_DATA;
+	u4CmdSize = count ? hdr + count * item : sizeof(*prCmdNetworkAddressList);
+	prCmdNetworkAddressList = kalMemAlloc(u4CmdSize, VIR_MEM_TYPE);
+	if (!prCmdNetworkAddressList)
 		return WLAN_STATUS_FAILURE;
-
 	kalMemZero(prCmdNetworkAddressList, u4CmdSize);
+	prCmdNetworkAddressList->ucBssIndex = list->ucBssIdx;
 	prCmdNetworkAddressList->ucVersion = 1;
-
-	/* 4 <4> Fill P_CMD_SET_NETWORK_ADDRESS_LIST */
-	prCmdNetworkAddressList->ucBssIndex =
-		prNetworkAddressList->ucBssIdx;
-
-	/* only to set IP address to FW once ARP filter is enabled */
-	if (prAdapter->fgEnArpFilter) {
-		prCmdNetworkAddressList->ucAddressCount =
-			(uint8_t) u4IPv4AddrCount;
-		prNetworkAddress = prNetworkAddressList->arAddress;
-
-		/* DBGLOG(INIT, INFO, ("%s: u4IPv4AddrCount (%lu)\n",
-		 *        __FUNCTION__, u4IPv4AddrCount));
-		 */
-
-		for (i = 0, u4IPv4AddrIdx = 0;
-		     i < prNetworkAddressList->u4AddressCount; i++) {
-			if (prNetworkAddress->u2AddressType ==
-			    PARAM_PROTOCOL_ID_TCP_IP &&
-			    prNetworkAddress->u2AddressLength ==
-			    IPV4_ADDR_LEN) {
-
-				kalMemCopy(prCmdNetworkAddressList->
-					arNetAddress[u4IPv4AddrIdx].aucIpAddr,
-					prNetworkAddress->aucAddress,
-					sizeof(uint32_t));
-				kalMemCopy(prCmdNetworkAddressList->
-					arNetAddress[u4IPv4AddrIdx].aucIpMask,
-					prNetworkAddress->
-					aucAddress+sizeof(uint32_t),
-					sizeof(uint32_t));
-
-				DBGLOG(OID, INFO,
-				"%s:IPv4 Addr[%u]["IPV4STR"]Mask["IPV4STR"]\n",
-				__func__,
-				u4IPv4AddrIdx,
-				IPV4TOSTR(prNetworkAddress->aucAddress),
-				IPV4TOSTR(prNetworkAddress->
-				aucAddress+sizeof(uint32_t)));
-
-				u4IPv4AddrIdx++;
-			}
-
-			prNetworkAddress = (struct PARAM_NETWORK_ADDRESS *)
-				((unsigned long)prNetworkAddress +
-				(unsigned long)(prNetworkAddress->
-				u2AddressLength*2 +
-				OFFSET_OF(struct PARAM_NETWORK_ADDRESS,
-				aucAddress)));
+	if (prAdapter->fgEnArpFilter && count) {
+		if (cannon_addr_walk(list, u4SetBufferLen, IPV4_ADDR_LEN,
+				     (u8 *)prCmdNetworkAddressList + hdr,
+				     u4CmdSize - hdr) != count) {
+			kalMemFree(prCmdNetworkAddressList, VIR_MEM_TYPE, u4CmdSize);
+			return WLAN_STATUS_INVALID_DATA;
 		}
-
-	} else {
-		prCmdNetworkAddressList->ucAddressCount = 0;
+		prCmdNetworkAddressList->ucAddressCount = count;
 	}
-
-	DBGLOG(OID, INFO,
-	       "%s: Set %u IPv4 address for BSS[%d] ver[%d]\n", __func__,
-		u4IPv4AddrCount,
-		prCmdNetworkAddressList->ucBssIndex,
-		prCmdNetworkAddressList->ucVersion);
 
 	/* 4 <5> Send command */
 	rStatus = wlanSendSetQueryCmd(prAdapter,
@@ -9700,107 +9609,32 @@ wlanoidSetIPv6NetworkAddress(IN struct ADAPTER *prAdapter,
 			 OUT uint32_t *pu4SetInfoLen)
 {
 	uint32_t rStatus = WLAN_STATUS_SUCCESS;
-	uint32_t i, u4CmdSize;
-	uint32_t u4IPv6AddrCount = 0;
 	struct CMD_IPV6_NETWORK_ADDRESS_LIST *prCmdIPv6NetworkAddressList;
-	struct PARAM_NETWORK_ADDRESS_LIST *prNetworkAddressList =
-		(struct PARAM_NETWORK_ADDRESS_LIST *) pvSetBuffer;
-	struct PARAM_NETWORK_ADDRESS *prNetworkAddress;
-
-	DEBUGFUNC("wlanoidSetIPv6NetworkAddress");
-	DBGLOG(INIT, LOUD, "\n");
-
-	ASSERT(prAdapter);
-	ASSERT(pu4SetInfoLen);
-
-	*pu4SetInfoLen = 4;
-
-	if (u4SetBufferLen < OFFSET_OF(struct
-				       PARAM_NETWORK_ADDRESS_LIST, arAddress))
-		return WLAN_STATUS_INVALID_DATA;
+	const struct PARAM_NETWORK_ADDRESS_LIST *list = pvSetBuffer;
+	const size_t hdr = offsetof(struct CMD_IPV6_NETWORK_ADDRESS_LIST, arNetAddress);
+	const size_t item = sizeof(struct CMD_IPV6_NETWORK_ADDRESS);
+	uint32_t u4CmdSize;
+	int count;
 
 	*pu4SetInfoLen = 0;
-
-	/* 4 <1.1> Get IPv6 address count */
-	prNetworkAddress = prNetworkAddressList->arAddress;
-	for (i = 0; i < prNetworkAddressList->u4AddressCount; i++) {
-		if ((prNetworkAddress->u2AddressType ==
-		     PARAM_PROTOCOL_ID_TCP_IP) &&
-		    (prNetworkAddress->u2AddressLength == IPV6_ADDR_LEN)) {
-			u4IPv6AddrCount++;
-		}
-
-		prNetworkAddress = (struct PARAM_NETWORK_ADDRESS *)
-			((unsigned long) prNetworkAddress +
-			(unsigned long) (prNetworkAddress->u2AddressLength * 2 +
-			OFFSET_OF(struct PARAM_NETWORK_ADDRESS, aucAddress)));
-	}
-
-	/* 4 <2> Calculate command buffer size */
-	/* construct payload of command packet */
-	if (u4IPv6AddrCount == 0)
-		u4CmdSize = sizeof(struct CMD_IPV6_NETWORK_ADDRESS_LIST);
-	else
-		u4CmdSize =
-			OFFSET_OF(struct CMD_IPV6_NETWORK_ADDRESS_LIST,
-				  arNetAddress) +
-			(sizeof(struct CMD_IPV6_NETWORK_ADDRESS) *
-			u4IPv6AddrCount);
-
-	/* 4 <3> Allocate command buffer */
-	prCmdIPv6NetworkAddressList =
-		(struct CMD_IPV6_NETWORK_ADDRESS_LIST *)
-		kalMemAlloc(u4CmdSize, VIR_MEM_TYPE);
-
-	if (prCmdIPv6NetworkAddressList == NULL)
+	count = cannon_addr_walk(list, u4SetBufferLen, IPV6_ADDR_LEN, NULL, 0);
+	if (count < 0)
+		return WLAN_STATUS_INVALID_DATA;
+	u4CmdSize = count ? hdr + count * item : sizeof(*prCmdIPv6NetworkAddressList);
+	prCmdIPv6NetworkAddressList = kalMemAlloc(u4CmdSize, VIR_MEM_TYPE);
+	if (!prCmdIPv6NetworkAddressList)
 		return WLAN_STATUS_FAILURE;
-
-	/* 4 <4> Fill P_CMD_SET_NETWORK_ADDRESS_LIST */
-	prCmdIPv6NetworkAddressList->ucBssIndex =
-		prNetworkAddressList->ucBssIdx;
-
-	/* only to set IP address to FW once ARP filter is enabled */
-	if (prAdapter->fgEnArpFilter) {
-		prCmdIPv6NetworkAddressList->ucAddressCount =
-			(uint8_t) u4IPv6AddrCount;
-		prNetworkAddress = prNetworkAddressList->arAddress;
-
-		for (i = 0, u4IPv6AddrCount = 0;
-		     i < prNetworkAddressList->u4AddressCount; i++) {
-			if (prNetworkAddress->u2AddressType ==
-			    PARAM_PROTOCOL_ID_TCP_IP &&
-			    prNetworkAddress->u2AddressLength ==
-			    IPV6_ADDR_LEN) {
-
-				kalMemCopy(prCmdIPv6NetworkAddressList
-				->arNetAddress[u4IPv6AddrCount].aucIpAddr,
-				prNetworkAddress->aucAddress,
-				sizeof(struct CMD_IPV6_NETWORK_ADDRESS));
-
-				DBGLOG(INIT, INFO,
-				       "%s: IPv6 Addr [%u][" IPV6STR "]\n",
-				       __func__, u4IPv6AddrCount,
-				       IPV6TOSTR(prNetworkAddress->aucAddress));
-
-				u4IPv6AddrCount++;
-			}
-
-			prNetworkAddress = (struct PARAM_NETWORK_ADDRESS *)
-			    ((unsigned long)prNetworkAddress +
-			    (unsigned long)(
-				prNetworkAddress->u2AddressLength * 2
-				+ OFFSET_OF(struct PARAM_NETWORK_ADDRESS,
-				aucAddress)));
+	kalMemZero(prCmdIPv6NetworkAddressList, u4CmdSize);
+	prCmdIPv6NetworkAddressList->ucBssIndex = list->ucBssIdx;
+	if (prAdapter->fgEnArpFilter && count) {
+		if (cannon_addr_walk(list, u4SetBufferLen, IPV6_ADDR_LEN,
+				     (u8 *)prCmdIPv6NetworkAddressList + hdr,
+				     u4CmdSize - hdr) != count) {
+			kalMemFree(prCmdIPv6NetworkAddressList, VIR_MEM_TYPE, u4CmdSize);
+			return WLAN_STATUS_INVALID_DATA;
 		}
-
-	} else {
-		prCmdIPv6NetworkAddressList->ucAddressCount = 0;
+		prCmdIPv6NetworkAddressList->ucAddressCount = count;
 	}
-
-	DBGLOG(INIT, INFO,
-	       "Set %u IPv6 address for BSS[%u]\n",
-	       u4IPv6AddrCount,
-	       prCmdIPv6NetworkAddressList->ucBssIndex);
 
 	/* 4 <5> Send command */
 	rStatus = wlanSendSetQueryCmd(prAdapter,

@@ -77,6 +77,7 @@
 #include "gl_kal.h"
 #include "gl_wext.h"
 #include "precomp.h"
+#include "cannon_address.h"
 #include <net/gro.h>
 #include <linux/power_supply.h>
 #include <net/netdev_rx_queue.h>
@@ -6694,13 +6695,11 @@ kalSetNetAddress(IN struct GLUE_INFO *prGlueInfo,
 	struct PARAM_NETWORK_ADDRESS *prParamNetAddr;
 	uint32_t i, u4AddrLen;
 
-	/* 4 <1> Calculate buffer size */
-	/* IPv4 */
-	u4Len += (((sizeof(struct PARAM_NETWORK_ADDRESS) - 1) +
-		IPV4_ADDR_LEN) * u4NumIPv4Addr * 2);
-	/* IPv6 */
-	u4Len += (((sizeof(struct PARAM_NETWORK_ADDRESS) - 1) +
-		   IPV6_ADDR_LEN) * u4NumIPv6Addr);
+	if (u4NumIPv4Addr > 255 || u4NumIPv6Addr > 255 ||
+	    (u4NumIPv4Addr && !pucIPv4Addr) || (u4NumIPv6Addr && !pucIPv6Addr))
+		return;
+	u4Len += cannon_addr_size(IPV4_ADDR_LEN) * u4NumIPv4Addr +
+		 cannon_addr_size(IPV6_ADDR_LEN) * u4NumIPv6Addr;
 
 	/* 4 <2> Allocate buffer */
 	prParamNetAddrList = (struct PARAM_NETWORK_ADDRESS_LIST *)
@@ -6727,10 +6726,8 @@ kalSetNetAddress(IN struct GLUE_INFO *prGlueInfo,
 		kalMemCopy((u8 *)prParamNetAddr + offsetof(struct PARAM_NETWORK_ADDRESS, aucAddress),
 			&pucIPv4Addr[i*u4AddrLen*2], u4AddrLen*2);
 
-		prParamNetAddr = (struct PARAM_NETWORK_ADDRESS *)
-			((unsigned long) prParamNetAddr +
-			(unsigned long) (u4AddrLen*2 +
-			OFFSET_OF(struct PARAM_NETWORK_ADDRESS, aucAddress)));
+		prParamNetAddr = (void *)((u8 *)prParamNetAddr +
+					  cannon_addr_size(u4AddrLen));
 	}
 	prParamNetAddrList->u4AddressCount += u4NumIPv4Addr;
 
@@ -6742,10 +6739,8 @@ kalSetNetAddress(IN struct GLUE_INFO *prGlueInfo,
 		kalMemCopy((u8 *)prParamNetAddr + offsetof(struct PARAM_NETWORK_ADDRESS, aucAddress),
 			   &pucIPv6Addr[i * u4AddrLen], u4AddrLen);
 
-		prParamNetAddr = (struct PARAM_NETWORK_ADDRESS *) ((
-			unsigned long) prParamNetAddr + (unsigned long) (
-			u4AddrLen + OFFSET_OF(
-			struct PARAM_NETWORK_ADDRESS, aucAddress)));
+		prParamNetAddr = (void *)((u8 *)prParamNetAddr +
+					  cannon_addr_size(u4AddrLen));
 	}
 	prParamNetAddrList->u4AddressCount += u4NumIPv6Addr;
 

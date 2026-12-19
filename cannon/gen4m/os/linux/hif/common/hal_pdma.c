@@ -1266,7 +1266,7 @@ void halRxProcessMsduReport(IN struct ADAPTER *prAdapter,
 	struct QUE rFreeQueue;
 	struct QUE *prFreeQueue;
 	uint16_t u2TokenCnt, u2TotalTokenCnt;
-	uint32_t u4Idx, u4Token;
+	uint32_t u4Idx, u4Token, bytes, words;
 	uint8_t ucVer;
 
 	ASSERT(prAdapter);
@@ -1279,7 +1279,14 @@ void halRxProcessMsduReport(IN struct ADAPTER *prAdapter,
 	QUEUE_INITIALIZE(prFreeQueue);
 
 	prMsduReport = (struct HW_MAC_MSDU_REPORT *)prSwRfb->pucRecvBuff;
+	bytes = prMsduReport->DW0.field.u2BufByteCount;
+	if (bytes < sizeof(*prMsduReport) || bytes > CFG_RX_MAX_PKT_SIZE)
+		return;
+	words = (bytes - sizeof(*prMsduReport)) /
+		sizeof(prMsduReport->au4MsduToken[0]);
 	ucVer = prMsduReport->DW1.field.u4Ver;
+	if (ucVer > TFD_EVT_VER_3)
+		return;
 	if (ucVer == TFD_EVT_VER_3)
 		u2TotalTokenCnt = prMsduReport->DW0.field_v3.u2MsduCount;
 	else
@@ -1287,6 +1294,12 @@ void halRxProcessMsduReport(IN struct ADAPTER *prAdapter,
 
 	u4Idx = u2TokenCnt = 0;
 	while (u2TokenCnt < u2TotalTokenCnt) {
+		/* V0 packs two IDs per word. V3 also carries non-ID pairs. */
+		if ((ucVer == TFD_EVT_VER_0 ? u4Idx / 2 : u4Idx) >= words) {
+			DBGLOG_LIMITED(HAL, ERROR, "Short MSDU report v%u len=%u count=%u\n",
+				       ucVer, bytes, u2TotalTokenCnt);
+			break;
+		}
 		/* Format version of this tx done event.
 		 *	0: MT7615
 		 *	1: MT7622, CONNAC (X18/P18/MT7663)
