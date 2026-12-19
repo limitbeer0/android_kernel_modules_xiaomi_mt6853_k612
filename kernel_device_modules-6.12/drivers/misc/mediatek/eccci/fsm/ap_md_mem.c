@@ -210,6 +210,16 @@ static void init_smem_regions(struct ccci_smem_region *regions, phys_addr_t md_v
 		regions[i].size = mtk_ccci_get_smem_by_id(regions[i].id,
 				&regions[i].base_ap_view_vir,
 				&regions[i].base_ap_view_phy, &md_phy);
+		/* A missing LK entry leaves the output parameters unchanged.
+		 * Never advertise the previous region's address for an empty slot.
+		 */
+		if (!regions[i].size && ccci_get_ap_plat() == 6853) {
+			regions[i].base_ap_view_vir = NULL;
+			regions[i].base_ap_view_phy = 0;
+			regions[i].base_md_view_phy = 0;
+			regions[i].offset = 0;
+			continue;
+		}
 		regions[i].base_md_view_phy = (phys_addr_t)md_phy;
 		regions[i].offset = (unsigned int)(regions[i].base_md_view_phy - md_view_base_phy);
 

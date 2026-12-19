@@ -726,7 +726,15 @@ static void config_ap_side_feature(struct ccci_modem *md,
 		CCCI_FEATURE_NOT_SUPPORT;
 #endif
 
-	if ((md->hw_info->plat_val->md_gen >= 6297) || (ccci_get_ap_plat() == 6789)) {
+	/* Cannon LK supplies no bank4 DRDI buffer. The legacy modem
+	 * treats an accepted optional feature as a usable allocation.
+	 */
+	region = ccci_md_get_smem_by_user_id(SMEM_USER_MD_DRDI);
+	if (ccci_get_ap_plat() == 6853 && (!region || !region->size)) {
+		md_feature->feature_set[AMMS_DRDI_COPY].support_mask =
+			CCCI_FEATURE_NOT_SUPPORT;
+		CCCI_BOOTUP_LOG(0, FSM, "No bank4 DRDI memory, skip AMMS copy\n");
+	} else if ((md->hw_info->plat_val->md_gen >= 6297) || (ccci_get_ap_plat() == 6789)) {
 		md_feature->feature_set[AMMS_DRDI_COPY].support_mask =
 			CCCI_FEATURE_MUST_SUPPORT;
 	} else
