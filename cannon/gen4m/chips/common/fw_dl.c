@@ -453,9 +453,10 @@ uint32_t wlanDownloadEMISection(IN struct ADAPTER
 	uint8_t __iomem *pucEmiBaseAddr = NULL;
 	uint32_t u4Offset = u4DestAddr & WIFI_EMI_ADDR_MASK;
 
-	if (!gConEmiPhyBaseFinal) {
+	if (!gConEmiPhyBaseFinal || u4Offset > gConEmiSizeFinal ||
+	    u4Len > gConEmiSizeFinal - u4Offset) {
 		DBGLOG(INIT, ERROR,
-		       "Consys emi memory address gConEmiPhyBaseFinal invalid\n");
+		       "Invalid CONSYS EMI firmware range\n");
 		return WLAN_STATUS_FAILURE;
 	}
 

@@ -5847,6 +5847,18 @@ static int32_t wlanProbe(void *pvData, void *pvDriverData)
 	struct mt66xx_hif_driver_data *prHifDriverData;
 #endif
 
+#if CFG_MTK_ANDROID_EMI && CFG_MTK_ANDROID_WMT && !CFG_SUPPORT_CONNINFRA
+	/* Early module loading precedes the userspace-triggered WMT probe.
+	 * Resolve the shared region on each WMT power-on, including resets.
+	 */
+	gConEmiPhyBaseFinal = READ_ONCE(gConEmiPhyBase);
+	gConEmiSizeFinal = READ_ONCE(gConEmiSize);
+	if (!gConEmiPhyBaseFinal || !gConEmiSizeFinal) {
+		DBGLOG(INIT, ERROR, "WMT shared memory unavailable at WLAN probe\n");
+		return -ENODEV;
+	}
+#endif
+
 #if CFG_MTK_MDDP_SUPPORT
 	mddpNotifyWifiOnStart();
 #endif

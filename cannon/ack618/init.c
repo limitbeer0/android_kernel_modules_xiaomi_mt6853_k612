@@ -365,7 +365,14 @@ int main(int argc, char **argv, char **envp)
     sys_close(sys);
     message("HANDOFF exec=/init"); flush_kmsg();
     /* Android first-stage init creates its own proc/sys mounts and /dev. */
-    if (!pr) sys_umount2("/proc",0);
+    /* Android ueventd supplies vendor WLAN firmware after switch_root. */
+    if (!pr) {
+        int fw=sys_open("/proc/sys/kernel/firmware_config/force_sysfs_fallback",O_WRONLY|O_CLOEXEC,0);
+        int rc=fw<0 ? fw : sys_write(fw,"1",1);
+        if (fw>=0) sys_close(fw);
+        message("WLAN firmware fallback rc=%d",rc);
+        sys_umount2("/proc",0);
+    }
     if (!sr) sys_umount2("/sys",0);
     argv[0]="/init";
     int rc=sys_execve("/init",argv,envp);
