@@ -13,5 +13,7 @@ requires ueventd fallback on this build. Do not mix in 4.14 vendor modules.
 
 Tested by late insertion on Android 17 OS4.0.5.0.XPSCNXM with 0x6631.
 The AXI device bound, firmware loaded, and iw passive scan on wlan0 returned
-both 2.4 and 5 GHz BSS entries. Framework toggle and association still need
-validation. The test boot does not yet include these drivers.
+both 2.4 and 5 GHz BSS entries. With cfg80211 present before Android
+framework startup, the system toggle, IPv4 address acquisition, reconnect
+and a 20-packet gateway ping passed. Firmware fallback was enabled during
+the tests. These are runtime insertion tests, not a cold-boot result.

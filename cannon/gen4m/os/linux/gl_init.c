@@ -2995,12 +2995,26 @@ static void wlanNetUnregister(struct wireless_dev *prWdev)
 
 }				/* end of wlanNetUnregister() */
 
+static int wlan_private_ioctl(struct net_device *dev, struct ifreq *ifr,
+			      void __user *data, int cmd)
+{
+	struct ifreq request = *ifr;
+
+	if (cmd != SIOCDEVPRIVATE + 1)
+		return -EOPNOTSUPP;
+	if (!capable(CAP_NET_ADMIN))
+		return -EPERM;
+	request.ifr_data = data;
+	return wlanDoIOCTL(dev, &request, cmd);
+}
+
 static const struct net_device_ops wlan_netdev_ops = {
 	.ndo_open = wlanOpen,
 	.ndo_stop = wlanStop,
 	.ndo_set_rx_mode = wlanSetMulticastList,
 	.ndo_get_stats = wlanGetStats,
 	.ndo_do_ioctl = wlanDoIOCTL,
+	.ndo_siocdevprivate = wlan_private_ioctl,
 	.ndo_start_xmit = wlanHardStartXmit,
 	.ndo_init = wlanInit,
 	.ndo_uninit = wlanUninit,
