@@ -302,7 +302,7 @@ INT32 wmt_lib_init(VOID)
 		iRet = wmt_conf_read_file();
 		if (iRet) {
 			WMT_ERR_FUNC("read wmt config file fail(%d)\n", iRet);
-			return -1;
+			return -ENOENT;
 		}
 	}
 	osal_op_history_init(&pDevWmt->wmtd_op_history, 16);

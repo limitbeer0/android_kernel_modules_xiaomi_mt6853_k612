@@ -1634,14 +1634,16 @@ static INT32 WMT_init(VOID)
 #else
 	mtk_wcn_hif_sdio_drv_init();
 #endif
-	stp_drv_init();
-
 	ret = register_chrdev_region(devID, WMT_DEV_NUM, WMT_DRIVER_NAME);
 	if (ret) {
 		WMT_ERR_FUNC("fail to register chrdev\n");
 		gWmtInitStatus = WMT_INIT_NOT_START;
 		return ret;
 	}
+
+	ret = stp_drv_init();
+	if (ret)
+		goto release_dev;
 
 	cdev_init(&gWmtCdev, &gWmtFops);
 	gWmtCdev.owner = THIS_MODULE;
@@ -1687,6 +1689,8 @@ static INT32 WMT_init(VOID)
 	ret = wmt_lib_init();
 	if (ret) {
 		WMT_ERR_FUNC("wmt_lib_init() fails (%d)\n", ret);
+		if (ret != -ENOENT)
+			wmt_lib_deinit();
 		goto error;
 	}
 #if CFG_WMT_DBG_SUPPORT
@@ -1740,28 +1744,19 @@ static INT32 WMT_init(VOID)
 	return 0;
 
 error:
-	wmt_lib_deinit();
-#if CFG_WMT_DBG_SUPPORT
-	wmt_dev_dbg_remove();
-#endif
-	wmt_dev_user_proc_remove();
 #if WMT_CREATE_NODE_DYNAMIC
-	if (!(IS_ERR(wmt_dev)))
+	if (!IS_ERR_OR_NULL(wmt_dev))
 		device_destroy(wmt_class, devID);
-	if (!(IS_ERR(wmt_class))) {
+	wmt_dev = NULL;
+	if (!IS_ERR_OR_NULL(wmt_class))
 		class_destroy(wmt_class);
-		wmt_class = NULL;
-	}
+	wmt_class = NULL;
 #endif
-
-	if (cdevErr == 0)
+	if (!cdevErr)
 		cdev_del(&gWmtCdev);
-
-	if (ret == 0) {
-		unregister_chrdev_region(devID, WMT_DEV_NUM);
-		gWmtMajor = -1;
-	}
-
+	stp_drv_exit();
+release_dev:
+	unregister_chrdev_region(devID, WMT_DEV_NUM);
 	gWmtInitStatus = WMT_INIT_NOT_START;
 	WMT_ERR_FUNC("fail\n");
 
