@@ -85,24 +85,54 @@ static struct icc_node *node_find(const int id)
 	return idr_find(&icc_idr, id);
 }
 
+/* Keep the source link private: icc_path and icc_req are part of
+ * the module ABI used by existing clients.
+ */
+struct mtk_path_storage {
+	struct hlist_node direct_node;
+	struct icc_path path;
+};
+
+static struct mtk_path_storage *path_storage(struct icc_path *path)
+{
+	return container_of(path, struct mtk_path_storage, path);
+}
+
+static void path_unlink_locked(struct icc_path *path)
+{
+	struct icc_node *node;
+	size_t i;
+
+	for (i = 0; i < path->num_nodes; i++) {
+		node = path->reqs[i].node;
+		if (!i)
+			hlist_del(&path_storage(path)->direct_node);
+		hlist_del(&path->reqs[i].req_node);
+		if (!WARN_ON(!node->provider->users))
+			node->provider->users--;
+	}
+}
+
 static struct icc_path *path_init(struct device *dev, struct icc_node *dst,
 				  ssize_t num_nodes)
 {
+	struct mtk_path_storage *storage;
 	struct icc_node *node = dst;
 	struct icc_path *path;
 	int i;
 
-	path = kzalloc(struct_size(path, reqs, num_nodes), GFP_KERNEL);
-	if (!path)
+	storage = kzalloc(struct_size(storage, path.reqs, num_nodes), GFP_KERNEL);
+	if (!storage)
 		return ERR_PTR(-ENOMEM);
 
+	path = &storage->path;
 	path->num_nodes = num_nodes;
 
 	for (i = num_nodes - 1; i >= 0; i--) {
 		node->provider->users++;
 		hlist_add_head(&path->reqs[i].req_node, &node->req_list);
 		if (i == 0)
-			hlist_add_head(&path->reqs[i].req_node, &node->direct_req_list);
+			hlist_add_head(&path_storage(path)->direct_node, &node->direct_req_list);
 		path->reqs[i].node = node;
 		path->reqs[i].dev = dev;
 		/* reference to previous node was saved during path traversal */
@@ -188,6 +218,7 @@ out:
 static int aggregate_requests(struct icc_node *node)
 {
 	struct icc_provider *p = node->provider;
+	struct mtk_path_storage *storage;
 	struct icc_req *r;
 	struct icc_node *rl;
 	int i;
@@ -209,7 +240,8 @@ static int aggregate_requests(struct icc_node *node)
 	}
 
 	/* update leave node */
-	hlist_for_each_entry(r, &node->direct_req_list, req_node) {
+	hlist_for_each_entry(storage, &node->direct_req_list, direct_node) {
+		r = &storage->path.reqs[0];
 		MMQOS_ICC_SYSTRACE_BEGIN("%s node:%s direct_req_list", __func__, node->name);
 		p->aggregate(node, r->tag, r->avg_bw, r->peak_bw,
 			     &node->avg_bw, &node->peak_bw);
@@ -473,7 +505,10 @@ struct icc_path *of_mtk_icc_get(struct device *dev, const char *name)
 				       src_node->name, dst_node->name);
 
 	if (!path->name) {
-		kfree(path);
+		rt_mutex_lock(&icc_lock);
+		path_unlink_locked(path);
+		rt_mutex_unlock(&icc_lock);
+		kfree(path_storage(path));
 		return ERR_PTR(-ENOMEM);
 	}
 
@@ -658,7 +693,8 @@ struct icc_path *mtk_icc_get(struct device *dev, const int src_id, const int dst
 
 	path->name = kasprintf(GFP_KERNEL, "%s-%s", src->name, dst->name);
 	if (!path->name) {
-		kfree(path);
+		path_unlink_locked(path);
+		kfree(path_storage(path));
 		path = ERR_PTR(-ENOMEM);
 	}
 out:
@@ -676,8 +712,6 @@ EXPORT_SYMBOL_GPL(mtk_icc_get);
  */
 void mtk_icc_put(struct icc_path *path)
 {
-	struct icc_node *node;
-	size_t i;
 	int ret;
 
 	if (!path || WARN_ON(IS_ERR(path)))
@@ -688,16 +722,11 @@ void mtk_icc_put(struct icc_path *path)
 		pr_err("%s: error (%d)\n", __func__, ret);
 
 	rt_mutex_lock(&icc_lock);
-	for (i = 0; i < path->num_nodes; i++) {
-		node = path->reqs[i].node;
-		hlist_del(&path->reqs[i].req_node);
-		if (!WARN_ON(!node->provider->users))
-			node->provider->users--;
-	}
+	path_unlink_locked(path);
 	rt_mutex_unlock(&icc_lock);
 
 	kfree_const(path->name);
-	kfree(path);
+	kfree(path_storage(path));
 }
 EXPORT_SYMBOL_GPL(mtk_icc_put);
 
