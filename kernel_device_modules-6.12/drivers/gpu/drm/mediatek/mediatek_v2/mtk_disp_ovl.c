@@ -1164,8 +1164,10 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 			 * Leave panel resets to the serialized ESD checker:
 			 * a sampled outstanding request is not a stalled CRTC.
 			 */
-			if (!IS_ENABLED(CONFIG_CANNON_BRINGUP) && mtk_crtc &&
-			    (smi_cnt || priv->underflow_cnt > 16) &&
+			if (mtk_crtc &&
+			    (smi_cnt || priv->underflow_cnt > 16 ||
+			     (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
+			      (val & 0x5) == 0x5 && priv->underflow_cnt >= 3)) &&
 			    atomic_cmpxchg(&xaga_smi_recovery_pending, 0, 1) == 0) {
 				xaga_smi_recovery_crtc = &mtk_crtc->base;
 				schedule_work(&xaga_smi_recovery_work);
