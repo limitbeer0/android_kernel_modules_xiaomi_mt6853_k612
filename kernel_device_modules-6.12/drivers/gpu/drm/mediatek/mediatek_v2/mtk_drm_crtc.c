@@ -17205,6 +17205,15 @@ void mtk_crtc_first_enable_ddp_config(struct mtk_drm_crtc *mtk_crtc)
 	cmdq_pkt_clear_event(cmdq_handle,
 			     mtk_crtc->gce_obj.event[EVENT_VDO_EOF]);
 
+	/* LK leaves video scanout running. Wait for a fresh DSI EOF before
+	 * changing the live OVL source, RDMA enables and IOMMU addresses.
+	 */
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && output_comp &&
+	    output_comp->id == DDP_COMPONENT_DSI0 &&
+	    of_machine_is_compatible("xiaomi,cannon") &&
+	    !mtk_crtc_is_frame_trigger_mode(crtc))
+		mtk_crtc_wait_frame_done(mtk_crtc, cmdq_handle, DDP_FIRST_PATH, 1);
+
 	/*1. Show LK logo only */
 	mtk_crtc_all_layer_off(mtk_crtc, cmdq_handle);
 
