@@ -360,7 +360,7 @@ static int mtk_drm_add_cpu_freq(struct drm_crtc *crtc)
 
 	count = mtk_drm_get_cpu_data(crtc, cpus);
 	if (count == 0) {
-		DDPPR_ERR("%s, invalid cpu count:%u\n", __func__, count);
+		DDPMSG("%s, cpu frequency data unavailable (count=%u)\n", __func__, count);
 		return 0;
 	}
 
