@@ -18025,6 +18025,9 @@ static void mtk_crtc_partial_update_wait_cabc(struct drm_crtc *crtc,
 	GCE_FI;
 }
 
+static bool cannon_fresh_eof = true;
+module_param(cannon_fresh_eof, bool, 0644);
+
 struct cmdq_pkt *mtk_crtc_gce_commit_begin(struct drm_crtc *crtc,
 						struct drm_crtc_state *old_crtc_state,
 						struct mtk_crtc_state *crtc_state,
@@ -18092,6 +18095,16 @@ struct cmdq_pkt *mtk_crtc_gce_commit_begin(struct drm_crtc *crtc,
 		cmdq_pkt_wait_no_clear(cmdq_handle,
 				mtk_crtc->gce_obj.event[EVENT_SYNC_TOKEN_VFP_PERIOD]);
 	} else {
+		/* Reject a latched EOF before programming live video layers. */
+		if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && !crtc_id &&
+		    priv->data->mmsys_id == MMSYS_MT6853 &&
+		    READ_ONCE(cannon_fresh_eof) && !mtk_crtc->sec_on &&
+		    !mtk_crtc_is_frame_trigger_mode(crtc) &&
+		    get_path_wait_event(mtk_crtc, DDP_FIRST_PATH) ==
+			    mtk_crtc->gce_obj.event[EVENT_CMD_EOF] &&
+		    of_machine_is_compatible("xiaomi,cannon"))
+			cmdq_pkt_clear_event(cmdq_handle,
+				mtk_crtc->gce_obj.event[EVENT_CMD_EOF]);
 		mtk_crtc_wait_frame_done(mtk_crtc, cmdq_handle, DDP_FIRST_PATH, 0);
 		mtk_crtc_partial_update_wait_cabc(crtc, cmdq_handle);
 	}

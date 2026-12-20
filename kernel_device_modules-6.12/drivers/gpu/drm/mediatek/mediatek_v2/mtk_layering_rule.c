@@ -553,6 +553,12 @@ uint16_t get_dynamic_mapping_table(struct drm_device *dev, unsigned int disp_idx
 	return ret;
 }
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+static unsigned int cannon_2l_slots = 2;
+module_param(cannon_2l_slots, uint, 0644);
+MODULE_PARM_DESC(cannon_2l_slots, "Cannon primary OVL0_2L slots (0, 1 or 2)");
+#endif
+
 static uint16_t get_mapping_table(struct drm_device *dev, int disp_idx, int disp_list,
 				  enum DISP_HW_MAPPING_TB_TYPE tb_type,
 				  int param)
@@ -631,6 +637,21 @@ static uint16_t get_mapping_table(struct drm_device *dev, int disp_idx, int disp
 					tmp_map = layer_mapping_table_vds_switch[
 						addon_data->hrt_type];
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+			/* Bits 1/2 are OVL0_2L, bits 3..6 are OVL0. Filter
+			 * before counting so HRT and dispatch use the same limit.
+			 */
+			if (!disp_idx && tmp_map == 0x007e &&
+			    priv->data->mmsys_id == MMSYS_MT6853 &&
+			    of_machine_is_compatible("xiaomi,cannon")) {
+				unsigned int slots = READ_ONCE(cannon_2l_slots);
+
+				if (slots < 2)
+					tmp_map &= ~BIT(2);
+				if (!slots)
+					tmp_map &= ~BIT(1);
+			}
+#endif
 			for (i = 0, map = 0; i < 16; i++) {
 				if (cnt == param)
 					break;

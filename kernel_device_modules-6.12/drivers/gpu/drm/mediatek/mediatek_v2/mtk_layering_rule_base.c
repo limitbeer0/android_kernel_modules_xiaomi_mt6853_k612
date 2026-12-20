@@ -3845,26 +3845,84 @@ static int check_disp_info(struct drm_mtk_layering_info *disp_info)
 }
 
 #if IS_ENABLED(CONFIG_CANNON_BRINGUP)
-static bool cannon_client_comp = true;
+static bool cannon_client_comp;
 module_param(cannon_client_comp, bool, 0644);
 MODULE_PARM_DESC(cannon_client_comp, "Use a single client target for non-secure Cannon UI stacks");
+
+static unsigned long cannon_last_overlap;
+static unsigned int cannon_hold_ms = 350;
+module_param(cannon_hold_ms, uint, 0644);
+
+static unsigned int cannon_bars = 2;
+module_param(cannon_bars, uint, 0644);
+MODULE_PARM_DESC(cannon_bars, "Top strip: 0 stock, 1 group UI above app, 2 single client target");
+
+static unsigned int cannon_mix = 3;
+module_param(cannon_mix, uint, 0644);
+MODULE_PARM_DESC(cannon_mix, "Client composition: 0 normal, 1 bottom pair, 2 all above bottom, 3 overlapping full-screen UI");
 
 static void cannon_compose_ui(struct drm_mtk_layering_info *info)
 {
 	struct drm_mtk_layer_config *layers = info->input_config[0];
-	int i;
+	unsigned int mix = READ_ONCE(cannon_mix);
+	bool all = READ_ONCE(cannon_client_comp);
+	unsigned int bars = READ_ONCE(cannon_bars);
+	bool top_strip = false;
+	int i, large = 0;
 
-	if (!READ_ONCE(cannon_client_comp) || !layers || info->layer_num[0] < 2)
+	if ((!all && !mix) || !layers || info->layer_num[0] < 2)
 		return;
 
-	/* Keep protected content and hardware-specific paths on the normal
-	 * policy. Let HWC allocate and fence the client target itself.
+	/* Keep video, secure and MML paths on the stock policy. Count
+	 * near-fullscreen RGB layers on Cannon's 1080 x 2340 panel.
 	 */
-	for (i = 0; i < info->layer_num[0]; i++)
-		if (layers[i].secure || (layers[i].layer_caps & DISP_MML_CAPS_MASK))
-			return;
+	for (i = 0; i < info->layer_num[0]; i++) {
+		const struct drm_mtk_layer_config *l = &layers[i];
 
-	rollback_all_to_GPU(info, 0);
+		if (l->secure || (l->layer_caps & DISP_MML_CAPS_MASK))
+			return;
+		if (mix == 3 && !all && mtk_is_yuv(l->src_fmt))
+			return;
+		if (i && !l->dst_offset_x && !l->dst_offset_y &&
+		    l->dst_width == 1080 && l->dst_height > 0 &&
+		    l->dst_height <= 144)
+			top_strip = true;
+		if ((l->dst_width >= 972 && l->dst_height >= 1989) ||
+		    (l->dst_height >= 972 && l->dst_width >= 1989))
+			large++;
+	}
+
+	/* Avoid bouncing between device and client composition while
+	 * the shade or launcher changes its crop during an animation.
+	 */
+	if (mix == 3 && !all) {
+		unsigned long now = jiffies;
+		unsigned long last = READ_ONCE(cannon_last_overlap);
+		unsigned int hold = min(READ_ONCE(cannon_hold_ms), 1000U);
+
+		if (large >= 2) {
+			WRITE_ONCE(cannon_last_overlap, now);
+			all = true;
+		} else if (last && now - last < msecs_to_jiffies(hold)) {
+			all = true;
+		}
+	}
+	/* Keep the opaque app on OVL and combine the narrow system
+	 * surfaces above it. A two-layer stack has no pair to group.
+	 */
+	if (mix == 3 && !all && top_strip && large == 1 && bars &&
+	    layers[0].dst_width == 1080 && layers[0].dst_height >= 1989) {
+		if (bars == 1 && info->layer_num[0] >= 3)
+			mix = 2;
+		else
+			all = true;
+	}
+	if (all)
+		rollback_all_to_GPU(info, 0);
+	else if (info->layer_num[0] >= 3 && (mix == 1 || mix == 2)) {
+		mtk_gles_incl_layer(info, 0, mix == 1 ? 0 : 1);
+		mtk_gles_incl_layer(info, 0, mix == 1 ? 1 : info->layer_num[0] - 1);
+	}
 }
 
 static int cannon_copy_layers_from_user(struct drm_mtk_layer_config *dst,
