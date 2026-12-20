@@ -10,7 +10,17 @@ ap.add_argument('destination',nargs='?',default='test207')
 ap.add_argument('--permissive',action='store_true')
 ap.add_argument('--debug-adb',action='store_true')
 ap.add_argument('--debug-policy',type=Path)
+ap.add_argument('--base232',type=Path)
+ap.add_argument('--drm-ko',type=Path)
 opts=ap.parse_args()
+if Path(opts.destination).name.startswith('test233'):
+    if not opts.base232 or not opts.drm_ko:
+        ap.error('test233 needs --base232 and --drm-ko to preserve the full device ramdisk')
+    from repack233 import build
+    build(opts.base232,opts.drm_ko,Path(opts.destination))
+    raise SystemExit(0)
+if opts.base232 or opts.drm_ko:
+    ap.error('full ramdisk replacement is only supported for test233')
 out=r/opts.destination
 p.require(out.parent==r and out.name.startswith('test'),'Invalid output directory')
 out.mkdir(exist_ok=True)
