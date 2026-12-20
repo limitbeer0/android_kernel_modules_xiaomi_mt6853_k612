@@ -1154,7 +1154,7 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 				smi_cnt = readl(ovl->regs + DISP_REG_OVL_GREQ_LAYER_CNT);
 			if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && !smi_cnt &&
 			    priv->underflow_cnt == 0)
-				DDPPR_INFO("[IRQ] %s: initial frame underflow status=%#x\n",
+				DDPMSG("[IRQ] %s: initial frame underflow status=%#x\n",
 					   mtk_dump_comp_str(ovl), val);
 			else
 				DDPPR_ERR("[IRQ] %s: frame underflow status=%#x greq=%#x cnt=%u\n",
