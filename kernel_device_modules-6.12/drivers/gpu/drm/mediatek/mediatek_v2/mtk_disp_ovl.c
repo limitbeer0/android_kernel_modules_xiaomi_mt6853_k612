@@ -1164,17 +1164,30 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 			 * Leave panel resets to the serialized ESD checker:
 			 * a sampled outstanding request is not a stalled CRTC.
 			 */
-			if (mtk_crtc &&
-			    (smi_cnt || priv->underflow_cnt > 16 ||
-			     (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
-			      (val & 0x5) == 0x5 && priv->underflow_cnt >= 3)) &&
+			if (!IS_ENABLED(CONFIG_CANNON_BRINGUP) && mtk_crtc &&
+			    (smi_cnt || priv->underflow_cnt > 16) &&
 			    atomic_cmpxchg(&xaga_smi_recovery_pending, 0, 1) == 0) {
 				xaga_smi_recovery_crtc = &mtk_crtc->base;
 				schedule_work(&xaga_smi_recovery_work);
 			}
 		}
 		priv->underflow_cnt++;
-		if (mtk_crtc && (mtk_crtc->last_aee_trigger_ts == 0 ||
+		/* INTSTA bit 0 is register commit, not the backed-up STA.
+		 * Bound hard IRQ work to a snapshot. Dumping all layers here
+		 * can hold up subsequent frame interrupts on Cannon.
+		 */
+		if (IS_ENABLED(CONFIG_CANNON_BRINGUP)) {
+			static DEFINE_RATELIMIT_STATE(snapshot_limit, HZ, 1);
+
+			if (__ratelimit(&snapshot_limit))
+				pr_warn("[DISP] %s underrun sta=%#x src=%#x flow=%#x rdma0=%#x total=%u\n",
+					mtk_dump_comp_str(ovl),
+					readl(ovl->regs + DISP_REG_OVL_STA),
+					readl(ovl->regs + DISP_REG_OVL_SRC_CON),
+					readl(ovl->regs + DISP_REG_OVL_FLOW_CTRL_DBG),
+					readl(ovl->regs + DISP_REG_OVL_RDMA0_DBG),
+					priv->underflow_cnt);
+		} else if (mtk_crtc && (mtk_crtc->last_aee_trigger_ts == 0 ||
 			(aee_now_ts - mtk_crtc->last_aee_trigger_ts > TIGGER_INTERVAL_S(10)))) {
 			mtk_ovl_dump(ovl);
 			mtk_ovl_analysis(ovl);
