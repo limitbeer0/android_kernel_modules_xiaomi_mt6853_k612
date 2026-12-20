@@ -44,6 +44,10 @@
 #include "../mml/mtk-mml.h"
 #include <soc/mediatek/smi.h>
 #include "mtk_drm_fb.h"
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+#include <dt-bindings/interconnect/mtk,mmqos.h>
+#include <dt-bindings/memory/mt6853-larb-port.h>
+#endif
 
 /* xaga (2026-08-15): SMI data-path self recovery. On a frame underflow
  * with SMI requests hung (GREQ_LAYER_CNT > threshold, seen as OVL1
@@ -531,6 +535,7 @@ struct mtk_disp_ovl {
 	struct mtk_ddp_comp ddp_comp;
 	const struct mtk_disp_ovl_data *data;
 	unsigned int underflow_cnt;
+	bool cannon_srt;
 	bool ovl_dis;
 	int bg_w, bg_h;
 	struct clk *fbdc_clk;
@@ -5088,7 +5093,8 @@ static int mtk_ovl_io_cmd(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
 		unsigned int force_update = 0; /* force_update repeat last qos BW */
 		unsigned int update_pending = 0;
 
-		if (!mtk_drm_helper_get_opt(priv->helper_opt,
+		if (!comp_to_ovl(comp)->cannon_srt &&
+		    !mtk_drm_helper_get_opt(priv->helper_opt,
 				MTK_DRM_OPT_MMQOS_SUPPORT))
 			break;
 
@@ -6062,6 +6068,45 @@ int drm_ovl_tf_cb(int port, unsigned long mva, void *data)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+/* The legacy Cannon DT lacks named interconnects. Use the MT6853
+ * single read port per OVL and keep the normal SRT up/down sequencing.
+ * Leave global HRT off until the complete display graph is available.
+ */
+static void cannon_ovl_bind_srt(struct device *dev, struct mtk_disp_ovl *ovl)
+{
+	struct mtk_ddp_comp *comp = &ovl->ddp_comp;
+	struct icc_path *path;
+	u32 port;
+
+	if (!of_machine_is_compatible("xiaomi,cannon"))
+		return;
+
+	switch (comp->id) {
+	case DDP_COMPONENT_OVL0:
+		port = M4U_PORT_L0_OVL_RDMA0;
+		break;
+	case DDP_COMPONENT_OVL0_2L:
+		port = M4U_PORT_L1_OVL_2L_RDMA0;
+		break;
+	default:
+		return;
+	}
+
+	path = mtk_icc_get(dev, MASTER_LARB_PORT(port), SLAVE_COMMON(0));
+	if (IS_ERR_OR_NULL(path)) {
+		dev_warn(dev, "OVL SRT path unavailable: %ld\n",
+			 path ? PTR_ERR(path) : -ENODEV);
+		return;
+	}
+	comp->qos_req = path;
+	/* Layer accounting uses IS_ERR to detect a single data port. */
+	comp->qos_req_other = ERR_PTR(-ENOENT);
+	comp->last_qos_bw = 0;
+	ovl->cannon_srt = true;
+}
+#endif
+
 static int mtk_disp_ovl_bind(struct device *dev, struct device *master,
 			     void *data)
 {
@@ -6113,6 +6158,11 @@ static int mtk_disp_ovl_bind(struct device *dev, struct device *master,
 			DDPMSG("%s, %s create success, dev:%s\n", __func__, buf, dev_name(dev));
 	}
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+	if (!mtk_drm_helper_get_opt(private->helper_opt, MTK_DRM_OPT_MMQOS_SUPPORT))
+		cannon_ovl_bind_srt(dev, priv);
+#endif
+
 	baddr = priv->ddp_comp.regs;
 	bg_w = readl(DISP_REG_OVL_ROI_SIZE + baddr) & 0xfff,
 	bg_h = (readl(DISP_REG_OVL_ROI_SIZE + baddr) >> 16) & 0xfff,
@@ -6128,6 +6178,12 @@ static void mtk_disp_ovl_unbind(struct device *dev, struct device *master,
 	struct drm_device *drm_dev = data;
 
 	mtk_ddp_comp_unregister(drm_dev, &priv->ddp_comp);
+	if (priv->cannon_srt) {
+		mtk_icc_put(priv->ddp_comp.qos_req);
+		priv->ddp_comp.qos_req = NULL;
+		priv->ddp_comp.qos_req_other = NULL;
+		priv->cannon_srt = false;
+	}
 }
 
 static const struct component_ops mtk_disp_ovl_component_ops = {
