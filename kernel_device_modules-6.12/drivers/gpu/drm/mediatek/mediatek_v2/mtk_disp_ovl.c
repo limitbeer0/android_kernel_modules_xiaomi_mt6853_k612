@@ -4427,6 +4427,20 @@ static int mtk_ovl_golden_setting(struct mtk_ddp_comp *comp,
 	/* calculate ovl golden setting */
 	mtk_ovl_cal_golden_setting(cfg, comp, gs);
 
+	/* MT6853 real-time scanout settings from the Cannon 4.14 DDP driver.
+	 * Each physical layer has a four-bit GREQ field. Leave unused
+	 * fields clear on OVL0_2L and preserve the common control bits.
+	 */
+	if (comp_to_ovl(comp)->cannon_srt && !cfg->p_golden_setting_context->is_dc) {
+		u32 greq = layer_num == 2 ? 0x77 : 0x7777;
+
+		gs[GS_OVL_RDMA_FIFO_SIZE] = 384;
+		gs[GS_OVL_RDMA_ISSUE_REQ_TH] = 255;
+		gs[GS_OVL_RDMA_ISSUE_REQ_TH_URG] = 127;
+		gs[GS_OVL_RDMA_GREQ_NUM] = (gs[GS_OVL_RDMA_GREQ_NUM] & 0xffff0000) | greq;
+		gs[GS_OVL_RDMA_GREQ_URG_NUM] = greq;
+	}
+
 	/* OVL_RDMA_MEM_GMC_SETTING_1 */
 	regval =
 		gs[GS_OVL_RDMA_ULTRA_TH] + (gs[GS_OVL_RDMA_PRE_ULTRA_TH] << 16);
