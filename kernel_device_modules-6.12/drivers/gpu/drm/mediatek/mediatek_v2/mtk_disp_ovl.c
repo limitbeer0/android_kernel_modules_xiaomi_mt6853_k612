@@ -1076,6 +1076,14 @@ next:
 	trace_layer_bw(msg);
 #endif
 }
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+/* OVL0 then OVL0_2L: IRQ samples, frame underrun, RDMA EOF,
+ * SMI starvation, abnormal SOF. Each bank has a single IRQ writer.
+ */
+static unsigned int cannon_ovl_irq[10];
+module_param_array(cannon_ovl_irq, uint, NULL, 0444);
+#endif
+
 static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 {
 	struct mtk_disp_ovl *priv = dev_id;
@@ -1103,6 +1111,17 @@ static irqreturn_t mtk_disp_ovl_irq_handler(int irq, void *dev_id)
 		ret = IRQ_NONE;
 		goto out;
 	}
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+	if (ovl->id == DDP_COMPONENT_OVL0 || ovl->id == DDP_COMPONENT_OVL0_2L) {
+		unsigned int *cnt = &cannon_ovl_irq[ovl->id == DDP_COMPONENT_OVL0 ? 0 : 5];
+
+		cnt[0]++;
+		cnt[1] += !!(val & BIT(2));
+		cnt[2] += !!(val & GENMASK(8, 5));
+		cnt[3] += !!(val & GENMASK(12, 9));
+		cnt[4] += !!(val & BIT(13));
+	}
+#endif
 	DRM_MMP_MARK(IRQ, ovl->regs_pa, val);
 
 	mtk_crtc = ovl->mtk_crtc;
@@ -4783,6 +4802,11 @@ static int mtk_ovl_io_cmd(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
 					REG_FLD_VAL(INTEN_FLD_FME_CPL_INTEN, 1);
 		else
 			inten = REG_FLD_VAL(INTEN_FLD_FME_UND_INTEN, 1);
+		/* Sample latched per-layer faults on each completed frame. */
+		if (IS_ENABLED(CONFIG_CANNON_BRINGUP) &&
+		    priv->data->mmsys_id == MMSYS_MT6853 &&
+		    of_machine_is_compatible("xiaomi,cannon"))
+			inten |= BIT(1);
 		cmdq_pkt_write(handle, comp->cmdq_base,
 			       comp->regs_pa + DISP_REG_OVL_INTSTA, 0,
 			       ~0);
