@@ -3845,6 +3845,28 @@ static int check_disp_info(struct drm_mtk_layering_info *disp_info)
 }
 
 #if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+static bool cannon_client_comp = true;
+module_param(cannon_client_comp, bool, 0644);
+MODULE_PARM_DESC(cannon_client_comp, "Use a single client target for non-secure Cannon UI stacks");
+
+static void cannon_compose_ui(struct drm_mtk_layering_info *info)
+{
+	struct drm_mtk_layer_config *layers = info->input_config[0];
+	int i;
+
+	if (!READ_ONCE(cannon_client_comp) || !layers || info->layer_num[0] < 2)
+		return;
+
+	/* Keep protected content and hardware-specific paths on the normal
+	 * policy. Let HWC allocate and fence the client target itself.
+	 */
+	for (i = 0; i < info->layer_num[0]; i++)
+		if (layers[i].secure || (layers[i].layer_caps & DISP_MML_CAPS_MASK))
+			return;
+
+	rollback_all_to_GPU(info, 0);
+}
+
 static int cannon_copy_layers_from_user(struct drm_mtk_layer_config *dst,
 				       const void __user *src, unsigned int count)
 {
@@ -4011,6 +4033,10 @@ static int set_disp_info(struct drm_mtk_layering_info *disp_info_user,
 		}
 	}
 
+#if IS_ENABLED(CONFIG_CANNON_BRINGUP)
+	if (debug_mode == CANNON_LAYERING_LEGACY)
+		cannon_compose_ui(&layering_info);
+#endif
 	memset(l_rule_info->addon_scn, 0x0, sizeof(l_rule_info->addon_scn));
 	mutex_unlock(&layering_info_lock);
 	return 0;
