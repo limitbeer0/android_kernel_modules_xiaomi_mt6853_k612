@@ -9,6 +9,7 @@
 #include <linux/kernel.h>
 #include <linux/linear_range.h>
 #include <linux/module.h>
+#include <linux/phy/phy.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/power_supply.h>
@@ -137,6 +138,9 @@ struct mt6360_chg_info {
 	bool bc12_en;
 	int psy_usb_type;
 	struct work_struct chrdet_work;
+	struct phy *usb2;
+	struct delayed_work release_dpdm;
+	unsigned long dpdm_until;
 };
 
 enum mt6360_iinlmtsel {
@@ -606,6 +610,18 @@ static const struct regulator_desc mt6360_otg_rdesc = {
 	.enable_mask = MT6360_OPA_MODE_MASK,
 };
 
+static void mt6360_release_dpdm(struct work_struct *work)
+{
+	struct mt6360_chg_info *mci = container_of(to_delayed_work(work),
+						 struct mt6360_chg_info, release_dpdm);
+
+	mutex_lock(&mci->chgdet_lock);
+	/* A timeout queued for the previous cable may race a new attach. */
+	if (time_after_eq(jiffies, mci->dpdm_until))
+		phy_set_mode_ext(mci->usb2, PHY_MODE_USB_DEVICE, 2);
+	mutex_unlock(&mci->chgdet_lock);
+}
+
 static irqreturn_t mt6360_pmu_attach_i_handler(int irq, void *data)
 {
 	struct mt6360_chg_info *mci = data;
@@ -654,6 +670,10 @@ static irqreturn_t mt6360_pmu_attach_i_handler(int irq, void *data)
 	}
 
 	dev_dbg(mci->dev, "Received attach interrupt, chg_type = %d\n", mci->psy_usb_type);
+	if (mci->usb2) {
+		cancel_delayed_work(&mci->release_dpdm);
+		phy_set_mode_ext(mci->usb2, PHY_MODE_USB_DEVICE, 2);
+	}
 	if (last_usb_type != mci->psy_usb_type)
 		power_supply_changed(mci->psy);
 out:
@@ -680,6 +700,16 @@ static void mt6360_handle_chrdet_ext_evt(struct mt6360_chg_info *mci)
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
 		power_supply_changed(mci->psy);
 
+	}
+	if (mci->usb2) {
+		cancel_delayed_work(&mci->release_dpdm);
+		ret = phy_set_mode_ext(mci->usb2, PHY_MODE_USB_DEVICE,
+				       pwr_rdy ? 1 : 2);
+		if (!ret && pwr_rdy) {
+			mci->dpdm_until = jiffies + msecs_to_jiffies(1500);
+			mod_delayed_work(system_wq, &mci->release_dpdm,
+					 msecs_to_jiffies(1500));
+		}
 	}
 	ret = regmap_update_bits(mci->regmap,
 				 MT6360_PMU_DEVICE_TYPE,
@@ -800,7 +830,6 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 	mci->vinovp = 6500000;
 	mutex_init(&mci->chgdet_lock);
 	platform_set_drvdata(pdev, mci);
-	devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
 
 	ret = device_property_read_u32(&pdev->dev, "richtek,vinovp-microvolt", &mci->vinovp);
 	if (ret)
@@ -809,6 +838,26 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 	mci->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!mci->regmap)
 		return dev_err_probe(&pdev->dev, -ENODEV, "Failed to get parent regmap\n");
+
+	if (of_machine_is_compatible("xiaomi,cannon")) {
+		struct device_node *np = of_find_node_by_path("/mtu3_0@11200000");
+
+		if (np) {
+			mci->usb2 = devm_of_phy_get(mci->dev, np, "port0_phy");
+			of_node_put(np);
+			if (IS_ERR(mci->usb2))
+				return dev_err_probe(mci->dev, PTR_ERR(mci->usb2),
+						     "USB2 PHY unavailable\n");
+			ret = devm_delayed_work_autocancel(mci->dev,
+						&mci->release_dpdm, mt6360_release_dpdm);
+			if (ret)
+				return ret;
+		}
+	}
+
+	ret = devm_work_autocancel(mci->dev, &mci->chrdet_work, mt6360_chrdet_work);
+	if (ret)
+		return ret;
 
 	ret = mt6360_chg_init_setting(mci);
 	if (ret)

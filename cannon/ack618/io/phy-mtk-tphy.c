@@ -1471,6 +1471,25 @@ static int mtk_phy_set_mode(struct phy *phy, enum phy_mode mode, int submode)
 	struct mtk_phy_instance *instance = phy_get_drvdata(phy);
 	struct mtk_tphy *tphy = dev_get_drvdata(phy->dev.parent);
 
+	/* The MT6360 charger temporarily owns D+/D- for BC1.2 detection.
+	 * Only change the analog switch, never the MTU3 device role.
+	 */
+	if (IS_ENABLED(CONFIG_CANNON_BRINGUP) && submode &&
+	    mode == PHY_MODE_USB_DEVICE && instance->type == PHY_TYPE_USB2 &&
+	    of_device_is_compatible(tphy->dev->of_node, "xiaomi,cannon-tphy")) {
+		void __iomem *acr6 = instance->u2_banks.com + U3P_USBPHYACR6;
+
+		if (!phy->power_count)
+			return -EAGAIN;
+		if (submode == 1)
+			mtk_phy_set_bits(acr6, PA6_RG_U2_BC11_SW_EN);
+		else if (submode == 2)
+			mtk_phy_clear_bits(acr6, PA6_RG_U2_BC11_SW_EN);
+		else
+			return -EINVAL;
+		return 0;
+	}
+
 	if (instance->type == PHY_TYPE_USB2)
 		u2_phy_instance_set_mode(tphy, instance, mode);
 
