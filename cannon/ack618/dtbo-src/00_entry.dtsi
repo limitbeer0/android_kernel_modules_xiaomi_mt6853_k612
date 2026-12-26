@@ -1909,6 +1909,8 @@
 					};
 					charger {
 						compatible = "mediatek,mt6360-chg";
+						io-channels = <0x190 1 0x190 5 0x190 8>;
+						io-channel-names = "vbus", "ibus", "temp-jc";
 						richtek,vinovp-microvolt = <0x632ea0>;
 						usb-otg-vbus {
 							regulator-name = "usb-otg-vbus";
