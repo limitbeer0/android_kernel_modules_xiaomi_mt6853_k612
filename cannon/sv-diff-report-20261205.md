@@ -1,5 +1,9 @@
 # CAMSV deque fail 根因分析：6.12 (isp_6s) vs 4.14 (mt6853) camera_isp.c 对比
 
+<!-- cannon-current-20261226 -->
+> **历史检查点 / 2026-12-26：** 以下资料保留原测试的基线和证据，旧 6.12 / 单 boot 等配置不可直接套用到 ACK 6.18.39（v4）现行镜像。新的全局状态见 [当前项目状态 / current status](../STATUS.md) 与 [test261 交接 / handover](ack618/TEST261.md)；旧记录未被重测的硬件结论不自动升级。
+<!-- /cannon-current-20261226 -->
+
 对象：cannon / MT6853T，P1 主流正常，CAMSV（AAA PDO/AAO 统计）deque fail，
 camsv2_legacy IRQ 在 /proc/interrupts 持续增长（8839 次）但帧不交付。
 

@@ -1,5 +1,11 @@
 # Cannon MT6853 connectivity transport (ACK 6.18)
 
+<!-- cannon-current-20261226 -->
+## Current context (2026-12-26)
+
+The test228 probe was an earlier checkpoint. Later WLAN tests restored Gen4m runtime Wi-Fi operation, and test255 confirmed Bluetooth HAL ON/OFF and post-reboot enable over WMT/STP. Keep CONSYS v2 and the matched firmware/modules; current images are header v4, not the old single boot/v3 layout. Full wireless regression is separate. See [WLAN](../ack618/WLAN.md), [Bluetooth](../stpbt/README.md) and [status](../../STATUS.md).
+<!-- /cannon-current-20261226 -->
+
 Build against the prepared vendor output with the same LLVM as the vendor modules.
 Supply the matching BTIF and mtk_disp_notify Module.symvers via KBUILD_EXTRA_SYMBOLS.
 

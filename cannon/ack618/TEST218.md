@@ -1,4 +1,9 @@
 # test218 ACK 6.18 实机开机成功（2026-12-12）
+
+<!-- cannon-current-20261226 -->
+> **Checkpoint context (2026-12-26):** The results below belong to this test or subsystem; do not treat them as current full-image validation. Cannon now uses header v4 with a verified test260 base and an unfinished test261 charging experiment. See [当前项目状态 / current status](../../STATUS.md) and [test261 交接 / handover](TEST261.md).
+<!-- /cannon-current-20261226 -->
+
 官方版本：6.18.39-android17-6-g17b650a4e41b-ab17093686-4k。
 官方 Image.gz 未修改；118 个外部模块均通过依赖、CRC、GKI 导入检查。
 固件与模块位于 boot ramdisk。仅刷 boot，未改 DTBO/LK/Recovery/vbmeta。

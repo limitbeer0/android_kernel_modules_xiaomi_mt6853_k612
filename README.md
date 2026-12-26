@@ -1,5 +1,18 @@
 # Cannon MT6853T — official ACK 6.18.39
 
+<!-- cannon-current-20261226 -->
+## 2026-12-26 当前入口：Cannon ACK 6.18.39
+
+本仓库当前工作分支为 `cannon-ack6.18`，最新稳定运行基线为 test260，正在验证 test261。官方 ACK/GKI 6.18.39 Image 不修改；驱动使用匹配的 ACK 6.18 外部 KO。当前 Boot Header v4：boot 空 ramdisk，vendor_boot 含通用与 vendor ramdisk（模块、固件及现有 KernelSU），无独立 init_boot。历史 6.12 / test218 文档中的单 boot 布局只用于回溯。
+
+- [当前状态与未完成事项](STATUS.md)
+- [ACK 构建、工具链与布局](cannon/ack618/README.md)
+- [test261 最后检查点与续作](cannon/ack618/TEST261.md)
+- [Cannon 子目录说明](cannon/README.md)
+
+test260 已确认 9 V PD、MIUI 快充显示和拔线恢复；test261 仅完成 9 V/2 A 实验 DTBO 回读和两份模块临时加载，18 W 尚未实测。以下旧的 test218 与 xaga 6.12 内容保留为历史参考。
+<!-- /cannon-current-20261226 -->
+
 本分支 `cannon-ack6.18` 保存 Redmi Note 9 5G 的 test218 已开机源码。
 官方 Image 未修改，118 个外部模块及固件放入 boot ramdisk；实机显示、触摸正常，
 Android 开机完成，SELinux Enforcing。详见 [ACK 6.18 记录](cannon/ack618/README.md)。

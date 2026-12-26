@@ -1,5 +1,13 @@
 # Cannon ACK 6.18.39: test218 checkpoint
 
+<!-- cannon-current-20261226 -->
+## Current baseline (2026-12-26)
+
+test218 below is the first successful milestone, not the current installation. The release, official Image and pinned Android Clang r596125 remain the same. Starting at test256 the verified layout uses header v4: boot contains the unchanged kernel with no ramdisk; vendor_boot contains both the generic and vendor ramdisks, including existing KernelSU, modules and firmware; no separate init_boot. Keep the paired independent DTBO. The vendor tree name remains kernel_device_modules-6.12.
+
+Local build layout: `/home/lei/cannon/gki-6.18.39/{common,out,out-vendor,toolchain/clang-r596125,publish}`; preserve the official release/KMI, configuration and symbol CRC checks. The published source base is `b54f110` on `cannon-ack6.18`. test260 is the latest verified full vendor_boot; test261 uses its base with an experimental 9 V/2 A DTBO and temporarily loaded candidate modules, not yet a release. For exact test status and artifact provenance see [TEST261.md](TEST261.md) and [repository status](../../STATUS.md). The old 118-module single-boot manifest is historical. Read [TCPM](../tcpc/README.md), [BC1.2/PD](../bc12/README.md) and [MIUI charging](../micharge/README.md) for charging components. Do not infer higher current or charge power from successful compilation or a negotiated PDO alone.
+<!-- /cannon-current-20261226 -->
+
 This branch contains the vendor source used to boot the unchanged official
 Google ACK/GKI 6.18.39 Image on Redmi Note 9 5G (MT6853T). The vendor directory
 retains its original kernel_device_modules-6.12 name.

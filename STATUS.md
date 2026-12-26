@@ -1,5 +1,26 @@
 # Cannon ACK 6.18 最新状态
 
+<!-- cannon-current-20261226 -->
+## 当前项目状态（2026-12-26 / test261 实验进行中）
+
+**设备：** Redmi Note 9 5G / Cannon / MT6853T；当前开发基线为官方 ACK/GKI 6.18.39（Android 17，build 17093686），不是旧 6.12 Image。源码目录 `kernel_device_modules-6.12` 的名称沿用历史。官方 Image 未改，使用官方 Android Clang r596125 (22.0.2)、匹配的配置、生成头、Module.symvers 和 GKI 符号表。
+
+| 项目 | 当前证据与状态 |
+| --- | --- |
+| 启动与分区 | test218 已确认显示、触摸和 Android 开机；test256 起采用 Boot Header v4，boot 为官方内核、空 ramdisk，通用 ramdisk 与 vendor ramdisk 位于 vendor_boot（保留 KernelSU）；不使用单独 init_boot。test260 为最近完整已验证的 vendor_boot 基线。 |
+| 电量 / PTIM | test258 修复双值 IIO PTIM 读取及普通重启 SOC 恢复；实测 PTIM 3805 mV、PMIC 54% 恢复，与 MIUI 一致，140 模块加载。长周期准确性及跨刷机 RTC SOC 保留仍未闭环。 |
+| PD | test259 实测固定 9 V/1.5 A 协商、VBUS 8.82 V、平均输入 8.00 W，265.5 s 净充入 103.3 mAh，43%→45%；重连电脑恢复 500 mA。 |
+| 充电状态 | test260 实机确认连续三次 9 V PD、MIUI 快充显示、拔线后恢复放电、回插电脑普通 USB；首次显示约 2 s。 |
+| test261（未完成） | 9 V/2 A 实验 overlay 已刷入并回读 PDO；两份新 KO 已编译并临时加载，尚未固化 vendor_boot，尚未完成 9 V/2 A/18 W 实测或长期温控验证。最后记录为 USB 5 V，非 18 W 测试。 |
+| 待完成 | QC/PPS、18 W 实际输入功率、长期/熄屏充电、跨刷机电量保留；全量硬件回归（含相机、无线/电话、蓝牙音频、休眠等）。 |
+
+已验证提交：`1c1af20`（PTIM/SOC），`fae0faa`（9 V PD），`b54f110`（MIUI 快充和拔线）；发布树分支 `cannon-ack6.18` 当前已提交基线为 `b54f110`，test261 的 `cannon/bc12/cannon_bc12.c` 与 `cannon/micharge/cannon_micharge.c` 是独立未提交实验改动。发布树内的标准 DTBO 源仍是 test259/260 的 9 V/1.5 A，9 V/2 A 实验源在本地 Downloads。不要把实验产物当作稳定发布。
+
+详细链路、校验结果、产物位置及续作清单见 [test261 交接记录](cannon/ack618/TEST261.md)；[ACK 构建说明](cannon/ack618/README.md)；[TCPM](cannon/tcpc/README.md)；[充电策略](cannon/bc12/README.md)；[MIUI 上报](cannon/micharge/README.md)。
+
+下方保留旧记录供追溯，不代表当前分支实机状态。
+<!-- /cannon-current-20261226 -->
+
 test218 已验证开机：官方 6.18.39 Image、118 个模块、显示和触摸正常、
 SELinux Enforcing。修复 PTIM 零读数导致的电量误报及自动关机。
 详见 [test218 验证记录](cannon/ack618/TEST218.md) 和 [构建资料](cannon/ack618/README.md)。

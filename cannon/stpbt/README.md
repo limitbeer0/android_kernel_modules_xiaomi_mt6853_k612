@@ -1,5 +1,11 @@
 # Cannon MT6853 Bluetooth on ACK 6.18.39
 
+<!-- cannon-current-20261226 -->
+## Current packaging context (2026-12-26)
+
+The v3 image and test255 below are historical verified results. Current Cannon packaging is header v4 (test256 onward); do not apply the v3 packer to a v4 vendor_boot. Bluetooth HAL ON/OFF and reboot startup were verified on test255, but pairing, audio and suspend remain unverified here. For current build and release status see [ACK README](../ack618/README.md), [test261](../ack618/TEST261.md) and [status](../../STATUS.md).
+<!-- /cannon-current-20261226 -->
+
 This is the STP client for the legacy MediaTek Bluetooth HAL. BTIF
 transports WMT traffic but does not provide /dev/stpbt. Use the same
 WMT headers and symbol table as the running wmt_drv.ko. See

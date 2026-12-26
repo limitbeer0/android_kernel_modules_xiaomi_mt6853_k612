@@ -1,5 +1,11 @@
 # xaga 6.12 Bring-up Guide (以开机为目标)
 
+<!-- cannon-current-20261226 -->
+## 当前 Cannon 构建入口（2026-12-26）
+
+下方属于 xaga 6.12（MT6895）历史，不是 Cannon 当前刷机/构建说明。Cannon 使用官方 ACK 6.18.39、Android Clang r596125、匹配的 prepared vendor output；boot / vendor_boot v4，独立 DTBO。请先阅读 [Cannon ACK 构建说明](cannon/ack618/README.md)、[当前状态](STATUS.md) 和 [test261 交接](cannon/ack618/TEST261.md)，不要套用旧 xaga 的分区、配置、模块数量和路径。
+<!-- /cannon-current-20261226 -->
+
 > Redmi Note 11T Pro / POCO X4 GT / Redmi K50i (xaga, MT6895 / Dimensity 8100)
 > 6.12 MTK kernel_device_modules 移植树。目标:编译出可开机的内核 + DTBO + 模块,
 > 在真机上完成从"亮屏进系统"到"充电功能"的 bring-up。
