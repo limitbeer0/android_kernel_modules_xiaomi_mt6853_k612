@@ -1151,6 +1151,13 @@
 				reg = <0x4e>;
 				status = "okay";
 				phandle = <0x75>;
+				connector {
+					compatible = "usb-c-connector";
+					power-role = "sink";
+					data-role = "device";
+					sink-pdos = <0x04019096>;
+					op-sink-microwatt = <2500000>;
+				};
 			};
 			subpmic_pmic@1a {
 				compatible = "mediatek,subpmic_pmic";
