@@ -7,6 +7,7 @@
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/iio/consumer.h>
+#include <linux/iio/iio.h>
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/irqdesc.h>
@@ -2574,6 +2575,12 @@ static int initial_set(struct mtk_gauge *gauge,
 	gauge->hw_status.bat_plug_out_time = 31;
 
 	fgauge_read_RTC_boot_status(gauge);
+	/* Without RTC cells retain the PMIC continuity flag sampled
+	 * before setting it for the next boot.
+	 */
+	if (of_machine_is_compatible("xiaomi,cannon") &&
+	    !of_find_property(gauge->pdev->dev.of_node, "nvmem-cells", NULL))
+		gauge->hw_status.is_bat_plugout = !bat_flag;
 
 	return 1;
 }
@@ -2759,8 +2766,17 @@ static int ptim_battery_voltage_get(struct mtk_gauge *gauge,
 	int ret;
 
 	if (!IS_ERR(gauge->chan_ptim_bat_voltage)) {
-		ret = iio_read_channel_processed(
-			gauge->chan_ptim_bat_voltage, val);
+		/* IMP supplies voltage and current together. The scalar IIO
+		 * converter rejects IIO_VAL_INT_MULTIPLE on ACK 6.18.
+		 */
+		int ibat = 0;
+
+		ret = iio_read_channel_attribute(gauge->chan_ptim_bat_voltage,
+						 val, &ibat, IIO_CHAN_INFO_PROCESSED);
+		if (ret == IIO_VAL_INT_MULTIPLE || ret == IIO_VAL_INT)
+			return 0;
+		if (ret >= 0)
+			ret = -EINVAL;
 		if (ret < 0)
 			bm_err(gauge->gm, "[%s]read fail,ret=%d\n", __func__, ret);
 	} else {

@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 #include <linux/of.h>
 // SPDX-License-Identifier: GPL-2.0
 /*
@@ -1218,6 +1219,18 @@ void fgr_dod_init(struct mtk_battery *gm)
 			bm_err(gm, "Cannon: unavailable PTIM, live ADC OCV=%d\n",
 			       init_swocv);
 		}
+	}
+
+	/* Cannon has no RTC UI cell. Prefer retained fuel-gauge SOC to
+	 * transient terminal voltage only when the battery stayed fitted.
+	 */
+	if (of_machine_is_compatible("xiaomi,cannon") && !con0_uisoc &&
+	    !of_find_property(gm->gauge->pdev->dev.of_node, "nvmem-cells", NULL) &&
+	    !gm->gauge->hw_status.is_bat_plugout &&
+	    con0_soc > 0 && con0_soc <= 100 && init_swocv > 0) {
+		algo->rtc_ui_soc = UNIT_TRANS_100 * con0_soc;
+		bm_err(gm, "Cannon: retained SOC=%d PTIM/ADC=%d\n",
+		       con0_soc, init_swocv);
 	}
 
 	if (algo->rtc_ui_soc == 0 || con0_soc == 0) {
