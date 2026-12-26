@@ -1155,7 +1155,7 @@
 					compatible = "usb-c-connector";
 					power-role = "sink";
 					data-role = "device";
-					sink-pdos = <0x04019096>;
+					sink-pdos = <0x04019096 0x0002d096>;
 					op-sink-microwatt = <2500000>;
 				};
 			};
@@ -1918,7 +1918,7 @@
 						compatible = "mediatek,mt6360-chg";
 						io-channels = <0x190 1 0x190 5 0x190 8>;
 						io-channel-names = "vbus", "ibus", "temp-jc";
-						richtek,vinovp-microvolt = <0x632ea0>;
+						richtek,vinovp-microvolt = <11000000>;
 						usb-otg-vbus {
 							regulator-name = "usb-otg-vbus";
 							regulator-min-microvolt = <0x438528>;

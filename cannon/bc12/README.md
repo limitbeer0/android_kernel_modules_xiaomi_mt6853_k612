@@ -1,4 +1,6 @@
-# Cannon MT6360 BC1.2 on ACK 6.18.39
+# Cannon MT6360 BC1.2 on ACK 6.18.39 (test257 baseline)
+
+For the current PD overlay and limits see [test259](../tcpc/README.md).
 
 Test257 uses the CONSYS v2 DTBO, unchanged test256 boot and an updated
 v4 vendor_boot. Build the Cannon T-PHY from cannon/ack618/io and the

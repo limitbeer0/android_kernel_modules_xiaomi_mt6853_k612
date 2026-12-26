@@ -80,29 +80,25 @@ void get_hw_info(struct mtk_battery *gm)
 	gauge_set_property(gm, GAUGE_PROP_HW_INFO, 0);
 }
 
-int get_charger_exist(void)
+static bool fg_supply_online(const char *name)
 {
-	struct power_supply *psy;
-	union power_supply_propval val = {0};
+	struct power_supply *psy = power_supply_get_by_name(name);
+	union power_supply_propval val;
 	int ret;
 
-	psy = power_supply_get_by_name("ac");
-	if (psy != NULL) {
-		ret = power_supply_get_property(psy,
-			POWER_SUPPLY_PROP_ONLINE, &val);
-		if (val.intval == true && ret == 0)
-			return true;
-	}
+	if (!psy)
+		return false;
+	ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &val);
+	power_supply_put(psy);
+	return !ret && val.intval > 0;
+}
 
-	psy = power_supply_get_by_name("usb");
-	if (psy != NULL) {
-		ret = power_supply_get_property(psy,
-			POWER_SUPPLY_PROP_ONLINE, &val);
-		if (val.intval == true && ret == 0)
-			return true;
-	}
+int get_charger_exist(void)
+{
+	if (of_machine_is_compatible("xiaomi,cannon"))
+		return fg_supply_online("mt6360-chg.1.auto");
 
-	return false;
+	return fg_supply_online("ac") || fg_supply_online("usb");
 }
 
 int get_charger_status(struct mtk_battery *gm)
