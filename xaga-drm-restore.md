@@ -1,5 +1,9 @@
 # xaga 6.12 MTK DRM 模块恢复总结（2026-08-10）
 
+<!-- cannon-current-20261226 -->
+> **历史参考 / 2026-12-26：** 本页保留 xaga（MT6895）历史证据，不是 Cannon ACK 6.18 的操作指南。Cannon 当前进展见 [当前项目状态 / current status](STATUS.md) 和 [test261 交接 / handover](cannon/ack618/TEST261.md)。
+<!-- /cannon-current-20261226 -->
+
 ## 背景
 
 xaga 6.12 移植树（`kernel_device_modules-6.12`）从 OPPO 6.12 拷贝而来。OPPO 侧用

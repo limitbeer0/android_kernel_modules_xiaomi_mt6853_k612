@@ -1,5 +1,11 @@
 # Cannon MIUI charging indicator
 
+<!-- cannon-current-20261226 -->
+## Latest status (2026-12-26)
+
+test260 verified the MIUI charging indicator for fixed 9 V PD, restored discharging on cable removal and ordinary USB charging on reconnect. First indication was about 2 seconds. test261 removes the fixed 250 ms notification delay by scheduling the refresh immediately, but still gates the UI report on observed PD and bus voltage; it does not directly program charger registers. Candidate compiled and temporarily loaded; faster UX and higher power have not yet been verified. See [test261 handover](../ack618/TEST261.md) and [status](../../STATUS.md).
+<!-- /cannon-current-20261226 -->
+
 Build this external module with the same ACK vendor configuration as
 cannon/tcpc. Load after the MT6360 ADC, charger and TCPM modules.
 No charger registers or current limits are written by this module.

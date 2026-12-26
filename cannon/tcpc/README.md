@@ -1,5 +1,11 @@
 # Cannon MT6360 TCPM
 
+<!-- cannon-current-20261226 -->
+## Latest test261 checkpoint (2026-12-26)
+
+test260 verified three fixed 9 V PD handshakes and correct detach/reconnect status. The test261 experiment changes just the fixed 9 V sink PDO from 1.5 A to 2 A; the 5 V protection/fallback behavior and the established 11 V input OVP configuration remain part of the prerequisite. The experimental overlay compiled and merged, and the device DT returned `04 01 90 96 00 02 d0 c8`. This does not prove the adapter delivered 18 W. Candidate policy/UI modules were temporarily loaded; the last observed bus remained USB 5 V. The published `dtbo-src` remains the test259/260 baseline. See [test261 handover](../ack618/TEST261.md) and [project status](../../STATUS.md). QC/PPS and 18 W remain unverified.
+<!-- /cannon-current-20261226 -->
+
 The I2C client at 2-004e uses the upstream 6.18 MT6360 PHY initialization
 with the existing board interrupt in /tcpc_pd. The ACK tcpci core caches
 its alert mask. This bus driver programs it after requesting the IRQ.

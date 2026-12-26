@@ -1,5 +1,9 @@
 # Cannon 6.12 multimedia providers
 
+<!-- cannon-current-20261226 -->
+> **历史检查点 / 2026-12-26：** 以下资料保留原测试的基线和证据，旧 6.12 / 单 boot 等配置不可直接套用到 ACK 6.18.39（v4）现行镜像。新的全局状态见 [当前项目状态 / current status](../STATUS.md) 与 [test261 交接 / handover](ack618/TEST261.md)；旧记录未被重测的硬件结论不自动升级。
+<!-- /cannon-current-20261226 -->
+
 Test55 flashed and verified the existing 6.12 baseline MT6853 SCPSYS, SMI and IOMMU drivers, built using Clang/LLD13 and loaded as ramdisk ko. There are now46 staged modules. This is provider/mapping validation, not a working DRM scanout or GPU.
 
 ## Power and ordering

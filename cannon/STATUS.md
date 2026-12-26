@@ -1,5 +1,11 @@
 # Cannon 6.12 源码状态（2026-10-18）
 
+<!-- cannon-current-20261226 -->
+## ACK 6.18 现行状态（2026-12-26）
+
+旧 6.12 分支状态已不是当前实机的权威记录。最新完整基线为 test260；test261 已验证 9 V/2 A overlay 和 KO 临时加载，仍待充电功率、温控以及打包回归验证。完整状态见 [仓库 STATUS](../STATUS.md)，本轮细节见 [test261 交接](ack618/TEST261.md)。以下保留 test60 等历史。
+<!-- /cannon-current-20261226 -->
+
 > **2026-10-25 test60 最新状态，覆盖下方历史记录**
 >
 > 使用 Clang/LLD 13，72 个 ko 放入基于 MIUI14 working boot 的 ramdisk。

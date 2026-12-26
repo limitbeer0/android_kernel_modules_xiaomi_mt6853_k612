@@ -1,5 +1,9 @@
 # xaga 内核日志捕获方法（LK log_store 恢复 + XAGR 环 + oops 分区 kmsg_dumper）
 
+<!-- cannon-current-20261226 -->
+> **历史参考 / 2026-12-26：** 本页保留 xaga（MT6895）历史证据，不是 Cannon ACK 6.18 的操作指南。Cannon 当前进展见 [当前项目状态 / current status](STATUS.md) 和 [test261 交接 / handover](cannon/ack618/TEST261.md)。
+<!-- /cannon-current-20261226 -->
+
 > 真机验证状态：2026-08-10 实测通过——6.12 内核把 printk 镜像进 log_store 保留区的
 > XAGR 环，LK 在下次启动时把 log_store 区内容恢复记录到 expdb，内核日志随 expdb
 > 重新出现（含 MIRROR:n 心跳证明镜像存活）。

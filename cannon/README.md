@@ -1,5 +1,11 @@
 # Cannon / MT6853T 6.12 源码移植
 
+<!-- cannon-current-20261226 -->
+## 当前入口（2026-12-26）
+
+Cannon 已通过官方 ACK/GKI 6.18.39 完整启动，原 6.12 移植资料留在下方用于硬件/ABI 对照。最新完整验证基线 test260，实验 test261 正在等待 18 W 实测。Boot Header v4，boot 空 ramdisk，vendor_boot 包含通用与 vendor ramdisk、驱动和固件；现用 Android Clang r596125。请从 [项目状态](../STATUS.md) / [ACK 构建](ack618/README.md) / [test261](ack618/TEST261.md) 继续。旧 6.12 测试结论只适用于相应镜像。
+<!-- /cannon-current-20261226 -->
+
 这是正在进行的 6.12 移植，尚未完成可用的 Android 系统。35个ko在ramdisk加载，
 UFS枚举、TEE/RPMB/Keymaster及旧v1 fscrypt双向互读已实测；test44在旧Android16
 激活36个APEX并推进至图形服务。完整UI和6.12用户CE解锁仍未验证。

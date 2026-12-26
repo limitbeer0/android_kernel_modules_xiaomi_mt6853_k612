@@ -1,5 +1,11 @@
 # MT6853 WLAN on ACK 17093686
 
+<!-- cannon-current-20261226 -->
+## Current packaging context (2026-12-26)
+
+The test228–232 WLAN evidence below is retained as a runtime-insertion checkpoint. The later test255/256 packaging includes the WMT/STP Bluetooth integration and switches to header v4. Do not infer full cold-boot Wi-Fi or suspend regression from the runtime results in this file. Current combined status: [STATUS](../../STATUS.md); packaging: [ACK README](README.md); latest handover: [TEST261](TEST261.md).
+<!-- /cannon-current-20261226 -->
+
 Use the CONSYS v2 overlay and test228 base. Gen4m comes from the Cannon
 4.14 WLAN tree (bd75cef17de4b54e6e904f3406a7cb4fea567eaf). Build WMT,
 the Wi-Fi adaptor and the dependencies from build-wlan-deps.sh, then run
