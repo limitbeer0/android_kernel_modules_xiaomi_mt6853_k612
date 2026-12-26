@@ -41,6 +41,7 @@ struct mt6360_tcpc_info {
 	struct tcpci_data tdata;
 	struct tcpci *tcpci;
 	struct delayed_work resample;
+	struct delayed_work check_alerts;
 	struct device *dev;
 	int irq;
 };
@@ -156,6 +157,35 @@ static void cannon_resample(struct work_struct *work)
 	tcpm_cc_change(port);
 }
 
+/* A TCPC reset can leave ALERT asserted before the falling-edge EINT
+ * is armed. Check the masks even when no further edge is delivered.
+ */
+static void cannon_check_alerts(struct work_struct *work)
+{
+	struct mt6360_tcpc_info *mti = container_of(to_delayed_work(work),
+						    struct mt6360_tcpc_info, check_alerts);
+	struct regmap *map = mti->tdata.regmap;
+	unsigned int power, mask;
+
+	if (regmap_read(map, TCPC_POWER_STATUS_MASK, &power) ||
+	    regmap_read(map, TCPC_ALERT_MASK, &mask))
+		goto again;
+	if (power == 0xff || !mask) {
+		disable_irq(mti->irq);
+		if (!regmap_read(map, TCPC_POWER_STATUS_MASK, &power) && power == 0xff)
+			tcpm_tcpc_reset(tcpci_get_tcpm_port(mti->tcpci));
+		if (!regmap_read(map, TCPC_POWER_STATUS_MASK, &power) &&
+		    power == TCPC_POWER_STATUS_VBUS_PRES && !cannon_alerts(mti, true)) {
+			dev_info_ratelimited(mti->dev, "restored TCPC alerts after reset\n");
+			mod_delayed_work(system_freezable_wq, &mti->resample,
+					 msecs_to_jiffies(1250));
+		}
+		enable_irq(mti->irq);
+	}
+again:
+	queue_delayed_work(system_freezable_wq, &mti->check_alerts, 2 * HZ);
+}
+
 static irqreturn_t mt6360_irq(int irq, void *dev_id)
 {
 	struct mt6360_tcpc_info *mti = dev_id;
@@ -221,7 +251,9 @@ static int mt6360_tcpc_probe(struct i2c_client *client)
 		return ret;
 	}
 	INIT_DELAYED_WORK(&mti->resample, cannon_resample);
-	schedule_delayed_work(&mti->resample, msecs_to_jiffies(1250));
+	INIT_DELAYED_WORK(&mti->check_alerts, cannon_check_alerts);
+	queue_delayed_work(system_freezable_wq, &mti->resample, msecs_to_jiffies(1250));
+	queue_delayed_work(system_freezable_wq, &mti->check_alerts, 2 * HZ);
 	device_init_wakeup(dev, true);
 	i2c_set_clientdata(client, mti);
 	dev_info(dev, "Cannon TCPM sink registered, IRQ %d\n", mti->irq);
@@ -233,6 +265,7 @@ static void mt6360_tcpc_remove(struct i2c_client *client)
 {
 	struct mt6360_tcpc_info *mti = i2c_get_clientdata(client);
 
+	cancel_delayed_work_sync(&mti->check_alerts);
 	cancel_delayed_work_sync(&mti->resample);
 	cannon_alerts(mti, false);
 	device_init_wakeup(mti->dev, false);
@@ -256,6 +289,7 @@ static int __maybe_unused mt6360_tcpc_resume(struct device *dev)
 
 	if (device_may_wakeup(dev))
 		disable_irq_wake(mti->irq);
+	mod_delayed_work(system_freezable_wq, &mti->check_alerts, 0);
 
 	return 0;
 }

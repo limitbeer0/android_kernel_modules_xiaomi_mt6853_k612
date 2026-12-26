@@ -1118,6 +1118,22 @@ static int bs_psy_get_property(struct power_supply *psy,
 	/* to avoid i2c suspend but query by other module */
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
+		/* The legacy manager cache may still say charging on detach.
+		 * MT6360 reads CHRDET_EXT before returning the charger state.
+		 */
+		if (of_machine_is_compatible("xiaomi,cannon")) {
+			struct power_supply *src = power_supply_get_by_name("mt6360-chg.1.auto");
+
+			if (src) {
+				ret = power_supply_get_property(src, psp, val);
+				power_supply_put(src);
+				if (!ret)
+					break;
+			}
+			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
+			ret = 0;
+			break;
+		}
 		val->intval = bs_data->bat_status;
 		break;
 	case POWER_SUPPLY_PROP_HEALTH:
